@@ -1,0 +1,139 @@
+name: Publish Homebrew formula
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Stable release tag to publish to Homebrew
+        required: true
+        type: string
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable release tag to publish to Homebrew
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-es-check
+  cancel-in-progress: false
+
+jobs:
+  homebrew:
+    runs-on: macos-latest
+    environment: homebrew-publish
+    env:
+      VERSION: ${{ inputs.version }}
+      TAP_NAME: yowainwright/tap
+
+    steps:
+      - name: Checkout release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: release-tools
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Verify the published npm release
+        id: release
+        run: node release-tools/scripts/release/brew.mjs prepare
+
+      - name: Load the existing Homebrew tap
+        id: tap
+        run: |
+          brew tap "$TAP_NAME"
+          brew trust --formula "$TAP_NAME/es-check"
+          echo "path=$(brew --repository "$TAP_NAME")" >> "$GITHUB_OUTPUT"
+
+      - name: Skip published or superseded releases
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          CURRENT_VERSION="$(brew info --json=v2 --formula "$TAP_NAME/es-check" | jq -r '.formulae[0].versions.stable')"
+          PENDING_REF="$(gh api 'repos/yowainwright/homebrew-tap/pulls?state=open&head=yowainwright:es-check' --jq '.[0].head.sha // empty')"
+          PENDING_VERSION=""
+          if [ -n "$PENDING_REF" ]; then
+            PENDING_VERSION="$(gh api "repos/yowainwright/homebrew-tap/contents/brews/es-check.json?ref=$PENDING_REF" --jq '.content | @base64d | fromjson | .version')"
+          fi
+          ruby -rrubygems -e '
+            target = Gem::Version.new(ARGV.fetch(0))
+            current = Gem::Version.new(ARGV.fetch(1))
+            pending = ARGV.fetch(2)
+            published = current >= target
+            superseded = !pending.empty? && Gem::Version.new(pending) > target
+            update = !published && !superseded
+            File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |file| file.puts "update=#{update}" }
+          ' "$TARGET_VERSION" "$CURRENT_VERSION" "$PENDING_VERSION"
+
+      - name: Update the npm formula with Homebrew
+        if: steps.update.outputs.update == 'true'
+        env:
+          TARBALL_URL: ${{ steps.release.outputs.url }}
+          TARBALL_SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          brew bump-formula-pr --write-only --no-audit --no-browse \
+            --url="$TARBALL_URL" --sha256="$TARBALL_SHA256" "$TAP_NAME/es-check"
+
+      - name: Synchronize tap inventory
+        if: steps.update.outputs.update == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          INVENTORY_PATH: ${{ steps.tap.outputs.path }}/brews/es-check.json
+        run: node release-tools/scripts/release/brew.mjs inventory
+
+      - name: Audit, install, and test the npm formula
+        if: steps.update.outputs.update == 'true'
+        run: |
+          brew audit --strict --formula "$TAP_NAME/es-check"
+          brew install --build-from-source "$TAP_NAME/es-check"
+          brew test "$TAP_NAME/es-check"
+
+      - name: Open the formula pull request
+        if: steps.update.outputs.update == 'true'
+        id: pr
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
+        with:
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: ${{ steps.tap.outputs.path }}
+          add-paths: |
+            Formula/es-check.rb
+            brews/es-check.json
+          base: main
+          branch: es-check
+          commit-message: "es-check ${{ steps.release.outputs.version }}"
+          title: "es-check ${{ steps.release.outputs.version }}"
+          body: |
+            Update the existing npm formula with Homebrew's bump-formula-pr command.
+
+            Release: https://github.com/yowainwright/es-check/releases/tag/v${{ steps.release.outputs.version }}
+
+      - name: Enable merge after required checks pass
+        if: steps.pr.outputs.pull-request-number != '' && steps.pr.outputs.pull-request-operation != 'closed'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_PR: ${{ steps.pr.outputs.pull-request-number }}
+          TAP_HEAD: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: |
+          gh pr merge "$TAP_PR" --repo yowainwright/homebrew-tap \
+            --auto --squash --match-head-commit "$TAP_HEAD"
