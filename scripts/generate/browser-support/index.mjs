@@ -19,6 +19,32 @@ const {
 const GLOBAL_BCD_PREFIX = "javascript.builtins.";
 const VERSION_PATTERN = /^\d+(\.\d+)*$/;
 
+async function main() {
+  const browserSupport = generateBrowserSupport();
+  const bcdVersion = bcd.__meta.version;
+  const outputPath = getOutputPath();
+  const source = createModuleTemplate(browserSupport, bcdVersion);
+  const formatted = await format(outputPath, source);
+  if (formatted.errors.length > 0) throw new Error("Cannot format generated browser support");
+  writeFileSync(outputPath, formatted.code);
+}
+
+function generateBrowserSupport() {
+  const featurePaths = collectFeaturePaths();
+  const browserSupport = {};
+
+  for (const [featureName, bcdPath] of Object.entries(featurePaths)) {
+    const compatData = getNestedProperty(bcd, bcdPath);
+    const resolved = resolveSupport(compatData);
+    if (!resolved) {
+      throw new Error(`No browser-compat-data found for ${featureName} at ${bcdPath}`);
+    }
+    browserSupport[featureName] = resolved;
+  }
+
+  return browserSupport;
+}
+
 function getNestedProperty(obj, path) {
   return path.split(".").reduce((current, key) => current && current[key], obj);
 }
@@ -125,26 +151,58 @@ function resolveSupport(compatData) {
   return Object.fromEntries(entries);
 }
 
-function generateBrowserSupport() {
-  const featurePaths = collectFeaturePaths();
-  const browserSupport = {};
+function createModuleTemplate(browserSupport, bcdVersion) {
+  const sortedFeatures = Object.keys(browserSupport).sort();
+  const sharedSupport = collectSharedSupport(browserSupport, sortedFeatures);
+  const declarations = formatSharedSupport(sharedSupport);
+  const body = sortedFeatures
+    .map((featureName) => formatFeatureRow(featureName, browserSupport[featureName], sharedSupport))
+    .join("\n");
 
-  for (const [featureName, bcdPath] of Object.entries(featurePaths)) {
-    const compatData = getNestedProperty(bcd, bcdPath);
-    const resolved = resolveSupport(compatData);
-    if (!resolved) {
-      throw new Error(`No browser-compat-data found for ${featureName} at ${bcdPath}`);
-    }
-    browserSupport[featureName] = resolved;
-  }
+  return `// Generated from @mdn/browser-compat-data ${bcdVersion}; run pnpm scripts:generate:browser-support.
+${declarations}
+const FEATURE_BROWSER_SUPPORT = {
+${body}
+};
 
-  return browserSupport;
+module.exports = { FEATURE_BROWSER_SUPPORT };
+`;
 }
 
-function formatVersion(version) {
-  if (Array.isArray(version)) return JSON.stringify(version);
-  if (typeof version === "string") return `"${version}"`;
-  return String(version);
+function collectSharedSupport(browserSupport, sortedFeatures) {
+  const groups = new Map();
+  sortedFeatures.forEach((featureName) => {
+    const support = browserSupport[featureName];
+    const key = getSupportKey(support);
+    if (!key) return;
+    const name = `${featureName}Support`;
+    const group = groups.get(key) || { name, support, count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  });
+  const repeated = Array.from(groups).filter(([, group]) => group.count > 1);
+  return new Map(repeated);
+}
+
+function formatSharedSupport(sharedSupport) {
+  const declarations = Array.from(sharedSupport.values()).map(
+    ({ name, support }) => `const ${name} = ${JSON.stringify(support)};`,
+  );
+  return declarations.join("\n");
+}
+
+function formatFeatureRow(featureName, support, sharedSupport) {
+  const group = sharedSupport.get(getSupportKey(support));
+  if (!group) return formatFeature(featureName, support);
+  return `  ${featureName}: Object.assign({}, ${group.name}),`;
+}
+
+function getSupportKey(support) {
+  const isPrimitive = Object.values(support).every((value) =>
+    ["string", "boolean"].includes(typeof value),
+  );
+  if (!isPrimitive) return null;
+  return JSON.stringify(support);
 }
 
 function formatFeature(featureName, support) {
@@ -154,33 +212,14 @@ function formatFeature(featureName, support) {
   return `  ${featureName}: {\n${lines.join("\n")}\n  },`;
 }
 
-function createModuleTemplate(browserSupport, bcdVersion) {
-  const sortedFeatures = Object.keys(browserSupport).sort();
-  const body = sortedFeatures
-    .map((featureName) => formatFeature(featureName, browserSupport[featureName]))
-    .join("\n");
-
-  return `// Generated from @mdn/browser-compat-data ${bcdVersion}; run pnpm scripts:generate:browser-support.
-const FEATURE_BROWSER_SUPPORT = {
-${body}
-};
-
-module.exports = { FEATURE_BROWSER_SUPPORT };
-`;
+function formatVersion(version) {
+  if (Array.isArray(version)) return JSON.stringify(version);
+  if (typeof version === "string") return `"${version}"`;
+  return String(version);
 }
 
 function getOutputPath() {
   return join(__dirname, "../../../lib/constants/browserslist/support/index.js");
-}
-
-async function main() {
-  const browserSupport = generateBrowserSupport();
-  const bcdVersion = bcd.__meta.version;
-  const outputPath = getOutputPath();
-  const source = createModuleTemplate(browserSupport, bcdVersion);
-  const formatted = await format(outputPath, source);
-  if (formatted.errors.length > 0) throw new Error("Cannot format generated browser support");
-  writeFileSync(outputPath, formatted.code);
 }
 
 await main();
