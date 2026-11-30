@@ -1,0 +1,120 @@
+---
+title: "ES Check 9.9: initial ES2027 support and polyfill fixes"
+description: ES Check 9.9.0 adds initial ES2027 checks, recognizes hand-written polyfills, and corrects feature detection for earlier targets and mobile browsers.
+---
+
+<ReleaseSummary>
+
+**November 14, 2026**
+
+ES Check 9.9.0 adds initial ES2027 support and recognizes polyfills installed directly in a bundle.
+Earlier targets get more complete feature checks and corrected mobile browser mappings.
+
+</ReleaseSummary>
+
+## Initial ES2027 support
+
+<ReleaseSummary>
+
+**Check the next edition**
+
+Use `es2027` for the new target. Add `--checkFeatures` to check built-in APIs alongside syntax.
+
+</ReleaseSummary>
+
+ES Check now accepts `es2027`, `es18`, `2027`, and `18` as target versions.
+This is initial coverage of the [ES2027 draft](https://tc39.es/ecma262/), added in [#459](https://github.com/yowainwright/es-check/pull/459).
+
+```bash copy
+es-check es2027 './dist/**/*.js' --checkFeatures
+```
+
+The new checks cover:
+
+| Area                | Recognized syntax and APIs                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Resource management | `using`, `await using`, `Symbol.dispose`, `Symbol.asyncDispose`, `DisposableStack`, `AsyncDisposableStack`, and `SuppressedError` |
+| Dates and times     | The `Temporal` global and `Date.prototype.toTemporalInstant`                                                                      |
+| Iterators           | `Iterator.zip`, `Iterator.zipKeyed`, and iterator `chunks`, `windows`, `includes`, and `join` methods                             |
+| Atomics             | `Atomics.pause`                                                                                                                   |
+
+For example, this resource declaration passes an ES2027 syntax check and fails an ES2026 check:
+
+```js
+{
+  using resource = acquire();
+  resource.run();
+}
+```
+
+The declaration uses [explicit resource management](https://github.com/tc39/proposal-explicit-resource-management).
+ES Check reports this syntax against an older target even with `--ignorePolyfillable=core-js`: a polyfill cannot make an older parser understand `using`.
+
+The [ES2027 tests](https://github.com/yowainwright/es-check/blob/v9.9.0/tests/unit/core/es2027.test.js) cover edition boundaries, browser support, polyfill handling, and similarly named methods on unrelated objects.
+
+## Recognize polyfills installed in your bundle
+
+<ReleaseSummary>
+
+**Fewer manual ignores**
+
+With `--checkForPolyfills`, ES Check recognizes methods installed on built-ins through assignments and `Object.defineProperty`.
+
+</ReleaseSummary>
+
+Previously, a bundle could install its own `Array.prototype.at` or `Object.fromEntries` polyfill and still fail the feature check.
+Those features had to be added to `--ignore` manually.
+
+[#449](https://github.com/yowainwright/es-check/pull/449) adds AST checks for these installations.
+Thanks to [@zz-plant](https://github.com/zz-plant), who contributed the fix after encountering this with a site targeting older Samsung TVs.
+
+```bash copy
+es-check es2017 './dist/**/*.js' --checkFeatures --checkForPolyfills
+```
+
+The installation must apply to the built-in being checked.
+Follow-up fixes in [#460](https://github.com/yowainwright/es-check/pull/460) prevent unrelated or shadowed objects, inactive installers, and incompatible receivers from suppressing a feature error.
+Recognizing an installation does not verify that its implementation behaves correctly.
+
+## More complete checks for existing targets
+
+<ReleaseSummary>
+
+**Catch missed features**
+
+ES2025 and ES2026 checks cover additional syntax and APIs. Browser checks correct mobile targets and exclude partial implementations from full support.
+
+</ReleaseSummary>
+
+- **ES2025 syntax:** import attributes, dynamic import options, and RegExp modifiers are checked against their edition and target browsers. [#454](https://github.com/yowainwright/es-check/pull/454)
+- **Iterator helpers:** ES Check recognizes helpers such as `map`, `filter`, and `toArray` on known iterator receivers. An array's `map` call keeps its existing meaning. [#455](https://github.com/yowainwright/es-check/pull/455)
+- **ES2026 coverage:** checks detect `context.source` in inline JSON revivers and require known Uint8Array receivers for byte-conversion instance methods. [#456](https://github.com/yowainwright/es-check/pull/456)
+- **Browser targets:** mobile browser mappings and Samsung syntax boundaries are corrected. Partial implementations no longer count as full feature support in the generated data. [#453](https://github.com/yowainwright/es-check/pull/453)
+
+For example, `map` here is an ES2025 iterator helper:
+
+```js
+const values = [1, 2, 3].values();
+const doubled = values.map((value) => value * 2).toArray();
+```
+
+With `--checkFeatures`, this requires ES2025 support or an applicable polyfill.
+Calling `[1, 2, 3].map(...)` does not require the iterator helper API.
+
+## Upgrade
+
+```bash copy
+npm install --save-dev es-check@9.9.0
+```
+
+Run your existing checks after upgrading. To check both syntax and detected features against your Browserslist configuration:
+
+```bash copy
+es-check checkBrowser './dist/**/*.js' --checkFeatures
+```
+
+Previously passing bundles may report features missed by earlier versions or APIs only partially supported by a target browser.
+Review those errors against your targets and the polyfills your bundle provides.
+
+The [9.9.0 release notes](https://github.com/yowainwright/es-check/releases/tag/v9.9.0) include the contributors and merged changes.
+The [full comparison](https://github.com/yowainwright/es-check/compare/v9.8.1...v9.9.0) shows the changes since 9.8.1.
