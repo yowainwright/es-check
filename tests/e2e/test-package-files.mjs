@@ -182,7 +182,7 @@ function testNpmPack(requiredFiles) {
     encoding: "utf-8",
     stdio: ["pipe", "pipe", "inherit"],
   });
-  const [packageData] = JSON.parse(packOutput);
+  const [packageData] = Object.values(JSON.parse(packOutput));
   const packedFiles = new Set(packageData.files.map((file) => file.path));
   const missingFiles = requiredFiles.filter((file) => !packedFiles.has(file));
   if (missingFiles.length > 0) {
