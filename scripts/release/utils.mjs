@@ -43,9 +43,9 @@ export function isPrerelease(version) {
 }
 
 export function parsePackOutput(output) {
-  const jsonStart = output.indexOf("[");
+  const jsonStart = output.search(/[[{]/);
   if (jsonStart < 0) throw new Error("npm pack JSON output not found");
-  const [packageData] = JSON.parse(output.slice(jsonStart));
+  const [packageData] = Object.values(JSON.parse(output.slice(jsonStart)));
   return requireValue("npm tarball filename", packageData?.filename);
 }
 

@@ -81,11 +81,18 @@ test("parsePackOutput accepts output before the JSON", async () => {
   assert.equal(parsePackOutput(output), "es-check-1.2.3.tgz");
 });
 
+test("parsePackOutput accepts npm 12 package-name keyed JSON", async () => {
+  const { parsePackOutput } = await utilsModule;
+  const output =
+    'prepare output\n{"es-check":{"filename":"es-check-1.2.3.tgz","files":[{"path":"lib/index.js"}]}}';
+  assert.equal(parsePackOutput(output), "es-check-1.2.3.tgz");
+});
+
 test("packPackage writes the tarball output", async () => {
   const { packPackage } = await publishModule;
   const packResult = {
     status: 0,
-    stdout: '[{"filename":"es-check-1.2.3.tgz"}]',
+    stdout: '{"es-check":{"filename":"es-check-1.2.3.tgz"}}',
     stderr: "",
   };
   const runner = createRunner([packResult]);
