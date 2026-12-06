@@ -1,3 +1,5 @@
+import type { FuseResult } from "fuse.js";
+
 export interface SearchItem {
   title: string;
   description: string;
@@ -5,6 +7,8 @@ export interface SearchItem {
   content: string;
   category?: string;
 }
+
+export type SearchResult = FuseResult<SearchItem>;
 
 export type SearchVariant = "default" | "compact";
 
