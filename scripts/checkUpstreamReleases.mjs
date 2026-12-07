@@ -41,7 +41,11 @@ async function checkUpstream(upstream, repository, issues, options) {
   const release = await getLatestRelease(upstream, options);
   if (!release) return;
   const marker = `<!-- es-check-upstream:${upstream.name} -->`;
-  const tracked = issues.filter((issue) => issue.body?.includes(marker));
+  const tracked = issues.filter((issue) => {
+    const isWorkflowIssue = issue.user?.login === "github-actions[bot]";
+    const hasMarker = issue.body?.includes(marker);
+    return isWorkflowIssue && hasMarker;
+  });
   const versionMarker = `<!-- es-check-release:${release.version} -->`;
   const isRecorded = tracked.some((issue) => issue.body.includes(versionMarker));
   if (isRecorded) return;

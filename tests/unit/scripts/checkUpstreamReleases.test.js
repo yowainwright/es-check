@@ -1,10 +1,13 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
+const { resolve } = require("node:path");
 const { test } = require("node:test");
 
 const script = import("../../../scripts/checkUpstreamReleases.mjs");
+const UPSTREAM_SCRIPT = resolve(__dirname, "../../../scripts/checkUpstreamReleases.mjs");
 const ENV = { GITHUB_REPOSITORY: "owner/es-check", GITHUB_TOKEN: randomUUID() };
 const BROWSERSLIST_PATH = "/repos/browserslist/browserslist/releases/latest";
 const MDN_PATH = "/repos/mdn/browser-compat-data/releases/latest";
@@ -42,9 +45,10 @@ function recordWrite(path, options, api) {
   return Response.json({ number });
 }
 
-function trackedIssue(number, state, marker, version) {
+function trackedIssue(number, state, marker, version, login = "github-actions[bot]") {
   const body = `${marker}\nHuman review notes.\n<!-- es-check-release:${version} -->`;
-  return { number, state, body };
+  const user = { login };
+  return { number, state, body, user };
 }
 
 test("upstream checks create separate API review issues for stable patch releases", async () => {
@@ -104,6 +108,35 @@ test("upstream checks leave recorded releases untouched in open or closed issues
   const api = createApi(issues);
   await main(ENV, api);
   assert.deepEqual(api.writes, []);
+});
+
+test("foreign-authored release markers cannot suppress an existing workflow review", async () => {
+  const { main } = await script;
+  const issues = [
+    trackedIssue(1, "closed", BROWSERSLIST_MARKER, "4.29.6", "outside-contributor"),
+    trackedIssue(2, "open", BROWSERSLIST_MARKER, "4.29.5"),
+    trackedIssue(3, "closed", MDN_MARKER, "8.1.12"),
+  ];
+  const api = createApi(issues);
+  await main(ENV, api);
+  assert.equal(api.writes.length, 1);
+  assert.equal(api.writes[0].method, "PATCH");
+  assert.equal(api.writes[0].path, "/repos/owner/es-check/issues/2");
+  assert.match(api.writes[0].body, /es-check-release:4.29.6/);
+});
+
+test("foreign-authored upstream markers cannot receive workflow review updates", async () => {
+  const { main } = await script;
+  const issues = [
+    trackedIssue(1, "open", MDN_MARKER, "8.1.11", "outside-contributor"),
+    trackedIssue(2, "closed", BROWSERSLIST_MARKER, "4.29.6"),
+  ];
+  const api = createApi(issues);
+  await main(ENV, api);
+  assert.equal(api.writes.length, 1);
+  assert.equal(api.writes[0].method, "POST");
+  assert.equal(api.writes[0].path, "/repos/owner/es-check/issues");
+  assert.match(api.writes[0].title, /@mdn\/browser-compat-data/);
 });
 
 test("upstream checks create a new issue when a newer release follows a closed review", async () => {
@@ -189,4 +222,28 @@ test("upstream checks validate the repository and credentials before making requ
   await assert.rejects(main({}, { fetch }), /GITHUB_TOKEN|GITHUB_REPOSITORY/);
   const invalid = Object.assign({}, ENV, { GITHUB_REPOSITORY: "owner/repo/../../other" });
   await assert.rejects(main(invalid, { fetch }), /Invalid GITHUB_REPOSITORY/);
+});
+
+test("upstream checks reject malformed issue responses before writing", async () => {
+  const { main } = await script;
+  const fetch = async () => Response.json({ message: "Unexpected response" });
+  await assert.rejects(main(ENV, { fetch }), /Invalid GitHub issue list/);
+});
+
+test("upstream checks create reviews through the default HTTP client", async (context) => {
+  const { main } = await script;
+  const api = createApi();
+  context.mock.method(globalThis, "fetch", api.fetch);
+  await main(ENV);
+  assert.equal(api.writes.length, 2);
+  assert.match(api.writes[0].title, /browserslist/);
+  assert.match(api.writes[1].title, /@mdn\/browser-compat-data/);
+});
+
+test("upstream CLI reports missing credentials with a failing exit status", () => {
+  const env = Object.assign({}, process.env, { GITHUB_TOKEN: "", GITHUB_REPOSITORY: "" });
+  const result = spawnSync(process.execPath, [UPSTREAM_SCRIPT], { env, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /GITHUB_TOKEN is required/);
+  assert.equal(result.stdout, "");
 });
