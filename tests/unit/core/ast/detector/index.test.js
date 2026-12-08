@@ -305,6 +305,132 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.Reflect, false);
   });
 
+  it("should detect unguarded methods on known iterator receivers", () => {
+    const ast = parse("[1].values().map(f);");
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.IteratorMap, true);
+  });
+
+  it("should detect new globals read inside member typeof guards", () => {
+    const ast = parse('typeof Iterator.prototype.map === "function" ? [1].values().map(f) : 0;');
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.Iterator, true);
+    assert.strictEqual(result.IteratorMap, false);
+  });
+
+  it("should not detect globals in member typeof guards behind a global guard", () => {
+    const ast = parse(
+      'typeof Iterator !== "undefined" && typeof Iterator.prototype.map === "function" && [1].values().map(f);',
+    );
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.Iterator, false);
+    assert.strictEqual(result.IteratorMap, false);
+  });
+
+  it("should detect globals read inside typeof member arguments", () => {
+    const ast = parse('typeof Float16Array.prototype === "object";');
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.Float16Array, true);
+  });
+
+  it("should detect features behind member typeof guards on shadowed builtins", () => {
+    const ast = parse(
+      'function g(String) { return typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : 0; }',
+    );
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.StringIsWellFormed, true);
+  });
+
+  [
+    'function g(String) { return typeof String.prototype.isWellFormed === "function" && s.isWellFormed(); }',
+    'function g(String) { return typeof String.prototype.isWellFormed !== "function" || s.isWellFormed(); }',
+  ].forEach((code) => {
+    it(`should detect features behind short-circuit guards on shadowed builtins: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result.StringIsWellFormed, true);
+    });
+  });
+
+  it("should detect features behind member typeof guards on a different known receiver", () => {
+    const ast = parse(
+      'typeof Array.prototype.findLast === "function" ? new Int8Array(2).findLast(f) : 0;',
+    );
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.ArrayFindLast, true);
+  });
+
+  it("should not detect features behind member typeof guards on a matching receiver", () => {
+    const ast = parse('typeof Array.prototype.at === "function" ? [1, 2].at(-1) : 0;');
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.ArrayPrototypeAt, false);
+  });
+
+  it("should detect map features behind Map guards on WeakMap receivers", () => {
+    const ast = parse(
+      'typeof Map.prototype.getOrInsert === "function" ? new WeakMap().getOrInsert(k, v) : 0;',
+    );
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.MapGetOrInsert, true);
+  });
+
+  it("should not detect map features behind Map guards on Map receivers", () => {
+    const ast = parse(
+      'typeof Map.prototype.getOrInsert === "function" ? new Map().getOrInsert(k, v) : 0;',
+    );
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.MapGetOrInsert, false);
+  });
+
+  it("should detect JSON source reads inside typeof", () => {
+    const ast = parse("JSON.parse(text, (k, v, context) => typeof context.source);");
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.JSONParseSource, true);
+  });
+
+  [
+    ['if ((typeof Reflect !== "undefined", ready)) Reflect.get(a, b);', "Reflect"],
+    ['if (check(typeof Reflect !== "undefined")) Reflect.get(a, b);', "Reflect"],
+    [
+      'if ((typeof String.prototype.isWellFormed === "function", ready)) s.isWellFormed();',
+      "StringIsWellFormed",
+    ],
+    [
+      'if (check(typeof String.prototype.isWellFormed === "function")) s.isWellFormed();',
+      "StringIsWellFormed",
+    ],
+  ].forEach(([code, feature]) => {
+    it(`should detect features when the typeof check does not decide the branch: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], true);
+    });
+  });
+
+  [
+    ['if ((ok = typeof Reflect !== "undefined")) Reflect.get(a, b);', "Reflect"],
+    ['var b = (a = typeof Reflect !== "undefined") ? Reflect.get(x, y) : 0;', "Reflect"],
+    [
+      'if ((native = typeof String.prototype.isWellFormed === "function")) s.isWellFormed();',
+      "StringIsWellFormed",
+    ],
+  ].forEach(([code, feature]) => {
+    it(`should not detect features guarded by an assigned typeof check: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], false);
+    });
+  });
+
+  it("should detect globals behind compound-assigned typeof checks", () => {
+    const ast = parse('if ((ok += typeof Reflect !== "undefined")) Reflect.get(a, b);');
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.Reflect, true);
+  });
+
+  it("should not detect globals guarded by the last expression of a sequence", () => {
+    const ast = parse('if ((setup(), typeof Reflect !== "undefined")) Reflect.get(a, b);');
+    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(result.Reflect, false);
+  });
+
   it("should detect globals in negative typeof consequents", () => {
     const ast = parse('if (typeof Reflect === "undefined") { Reflect.get(a, b); }');
     const result = detectFeaturesFromAST(ast);
@@ -374,6 +500,80 @@ describe("detectFeaturesFromAST()", () => {
       const alternate = parse(`if(${condition}){}else{Float16Array;}`);
       assert.strictEqual(detectFeaturesFromAST(consequent).Float16Array, !guardedBranch);
       assert.strictEqual(detectFeaturesFromAST(alternate).Float16Array, guardedBranch);
+    });
+  });
+
+  [
+    [
+      'typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : true;',
+      "StringIsWellFormed",
+    ],
+    [
+      'typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(x) : null;',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'if (typeof String.prototype.isWellFormed === "function") { s.isWellFormed(); }',
+      "StringIsWellFormed",
+    ],
+    [
+      'if (typeof Uint8Array.fromBase64 === "undefined") { shim(); } else { Uint8Array.fromBase64(x); }',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'typeof Uint8Array.fromBase64 === "function" && Uint8Array.fromBase64(x);',
+      "Uint8ArrayFromBase64",
+    ],
+    ['typeof Uint8Array.fromBase64<"u"&&Uint8Array.fromBase64(x);', "Uint8ArrayFromBase64"],
+    [
+      'typeof String.prototype["isWellFormed"] === "function" ? s.isWellFormed() : true;',
+      "StringIsWellFormed",
+    ],
+    [
+      'var f=typeof String.prototype.isWellFormed=="function"?e=>e.isWellFormed():e=>!r.test(e);',
+      "StringIsWellFormed",
+    ],
+    ['typeof Symbol.dispose === "symbol" ? o[Symbol.dispose]() : 0;', "SymbolDispose"],
+    ["typeof String.prototype.isWellFormed==`function`?s.isWellFormed():0;", "StringIsWellFormed"],
+    ["typeof Float16Array<`u`&&Float16Array;", "Float16Array"],
+  ].forEach(([code, feature]) => {
+    it(`should not detect features behind member typeof guards: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], false);
+    });
+  });
+
+  [
+    [
+      'typeof String.prototype.isWellFormed === "function" ? 0 : 1; s.isWellFormed();',
+      "StringIsWellFormed",
+    ],
+    ['typeof String.prototype.at === "function" ? arr.findLast(f) : 0;', "ArrayFindLast"],
+    ["typeof Float16Array<`${u}`&&Float16Array;", "Float16Array"],
+    [
+      'typeof Uint8Array.prototype.fromBase64 === "function" ? Uint8Array.fromBase64(x) : 0;',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'typeof Uint8Array.fromBase64 !== "undefined" || Uint8Array.fromBase64(x);',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'if (typeof Uint8Array.fromBase64 === "undefined") { Uint8Array.fromBase64(x); }',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'typeof JSON.parse === "function" ? JSON.parse(t, (k, v, { source }) => source) : 0;',
+      "JSONParseSource",
+    ],
+    [
+      'const native = typeof Uint8Array.fromBase64 === "function"; native ? Uint8Array.fromBase64(x) : 0;',
+      "Uint8ArrayFromBase64",
+    ],
+  ].forEach(([code, feature]) => {
+    it(`should detect features outside member typeof guards: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], true);
     });
   });
 
