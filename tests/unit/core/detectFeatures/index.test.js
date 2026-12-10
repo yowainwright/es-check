@@ -353,6 +353,28 @@ describe("detectFeatures / Basic functionality", () => {
     }
   });
 
+  it("should allow member typeof guards", () => {
+    const code = `
+      export const b = (s) => typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : true;
+      export const c = (x) => typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(x) : null;
+    `;
+
+    const { unsupportedFeatures } = detectFeatures(code, 13, "module", new Set(), {
+      ast: parse(code, "module"),
+    });
+
+    assert.deepStrictEqual(unsupportedFeatures, []);
+  });
+
+  it("should report member features outside typeof guards", () => {
+    const code = 'typeof String.prototype.isWellFormed === "function"; s.isWellFormed();';
+
+    assert.throws(
+      () => detectFeatures(code, 13, "script", new Set(), { ast: parse(code) }),
+      (error) => error.features.includes("StringIsWellFormed"),
+    );
+  });
+
   it("should report globals in disjunctive typeof guards", () => {
     const code = 'if (fallback || typeof Reflect !== "undefined") { Reflect.get(a, b); }';
 
