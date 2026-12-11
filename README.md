@@ -194,6 +194,7 @@ Here's a comprehensive list of all available options:
 | `--looseGlobMatching`         | Doesn't fail if no files are found in some globs/files (default: false)                                                     |
 | `--silent`                    | Silent mode: does not output anything, giving no indication of success or failure other than the exit code (default: false) |
 | `--checkFeatures`             | Check ES features; with `--checkBrowser`, also check support in target browsers (default: false)                            |
+| `--checkGuards`               | Recognize member `typeof` guards and guarded function references with `--checkFeatures` (default: false)                    |
 | `--checkForPolyfills`         | Consider polyfills when checking features (only works with --checkFeatures) (default: false)                                |
 | `--ignorePolyfillable [lib]`  | Ignore polyfillable features; optionally specify library (e.g., `core-js`) to limit scope                                   |
 | `--ignore <features>`         | Comma-separated list of features to ignore, e.g., "ErrorCause,TopLevelAwait"                                                |
@@ -207,6 +208,10 @@ Here's a comprehensive list of all available options:
 | `--batchSize <number>`        | Number of files to process concurrently (0 for unlimited, default: 0)                                                       |
 | `--noCache`                   | Disable file caching (cache is enabled by default)                                                                          |
 | `-h, --help`                  | Display help for command                                                                                                    |
+
+With `--checkFeatures --checkGuards`, a `typeof` check can cover a method call in the matching branch or in a function selected exclusively by that check. ES Check also recognizes checks saved in variables and assumes their values still represent the original check. A saved `var` check covers only the truthy branch because a hoisted `var` can be read before its initializer runs.
+
+A guard on any of the six Uint8Array base64 and hex methods covers the other five. This assumes the runtime provides the whole group. A partial polyfill can satisfy the check while leaving another method unavailable. [TC39 Uint8Array base64 proposal](https://github.com/tc39/proposal-arraybuffer-base64)
 
 ### Examples
 
@@ -400,6 +405,7 @@ Here's an example of what an `.escheckrc` file will look like:
 | `allowHashBang`      | Boolean         | Whether to allow hash bang in files                                                  |
 | `looseGlobMatching`  | Boolean         | Whether to ignore missing files in globs                                             |
 | `checkFeatures`      | Boolean         | Check ES features and, with `checkBrowser`, support in target browsers               |
+| `checkGuards`        | Boolean         | Enable guard analysis with `checkFeatures` (default: false)                          |
 | `checkForPolyfills`  | Boolean         | Whether to consider polyfills when checking features                                 |
 | `ignorePolyfillable` | Boolean/String  | Ignore polyfillable features; set to library name (e.g., `"core-js"`) to limit scope |
 | `ignore`             | Array           | Features to ignore when checking                                                     |
