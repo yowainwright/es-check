@@ -8,6 +8,9 @@ const {
 
 const parse = (code) => acorn.parse(code, { ecmaVersion: 2025, sourceType: "module" });
 
+const detectWithGuards = (ast) =>
+  detectFeaturesFromAST(ast, undefined, undefined, { checkGuards: true });
+
 describe("detectFeaturesFromAST()", () => {
   it("should detect arrow functions", () => {
     const ast = parse("const fn = () => {}");
@@ -307,13 +310,13 @@ describe("detectFeaturesFromAST()", () => {
 
   it("should detect unguarded methods on known iterator receivers", () => {
     const ast = parse("[1].values().map(f);");
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.IteratorMap, true);
   });
 
   it("should detect new globals read inside member typeof guards", () => {
     const ast = parse('typeof Iterator.prototype.map === "function" ? [1].values().map(f) : 0;');
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.Iterator, true);
     assert.strictEqual(result.IteratorMap, false);
   });
@@ -322,14 +325,14 @@ describe("detectFeaturesFromAST()", () => {
     const ast = parse(
       'typeof Iterator !== "undefined" && typeof Iterator.prototype.map === "function" && [1].values().map(f);',
     );
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.Iterator, false);
     assert.strictEqual(result.IteratorMap, false);
   });
 
   it("should detect globals read inside typeof member arguments", () => {
     const ast = parse('typeof Float16Array.prototype === "object";');
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.Float16Array, true);
   });
 
@@ -337,7 +340,7 @@ describe("detectFeaturesFromAST()", () => {
     const ast = parse(
       'function g(String) { return typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : 0; }',
     );
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.StringIsWellFormed, true);
   });
 
@@ -346,7 +349,7 @@ describe("detectFeaturesFromAST()", () => {
     'function g(String) { return typeof String.prototype.isWellFormed !== "function" || s.isWellFormed(); }',
   ].forEach((code) => {
     it(`should detect features behind short-circuit guards on shadowed builtins: ${code}`, () => {
-      const result = detectFeaturesFromAST(parse(code));
+      const result = detectWithGuards(parse(code));
       assert.strictEqual(result.StringIsWellFormed, true);
     });
   });
@@ -355,13 +358,13 @@ describe("detectFeaturesFromAST()", () => {
     const ast = parse(
       'typeof Array.prototype.findLast === "function" ? new Int8Array(2).findLast(f) : 0;',
     );
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.ArrayFindLast, true);
   });
 
   it("should not detect features behind member typeof guards on a matching receiver", () => {
     const ast = parse('typeof Array.prototype.at === "function" ? [1, 2].at(-1) : 0;');
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.ArrayPrototypeAt, false);
   });
 
@@ -369,7 +372,7 @@ describe("detectFeaturesFromAST()", () => {
     const ast = parse(
       'typeof Map.prototype.getOrInsert === "function" ? new WeakMap().getOrInsert(k, v) : 0;',
     );
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.MapGetOrInsert, true);
   });
 
@@ -377,13 +380,13 @@ describe("detectFeaturesFromAST()", () => {
     const ast = parse(
       'typeof Map.prototype.getOrInsert === "function" ? new Map().getOrInsert(k, v) : 0;',
     );
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.MapGetOrInsert, false);
   });
 
   it("should detect JSON source reads inside typeof", () => {
     const ast = parse("JSON.parse(text, (k, v, context) => typeof context.source);");
-    const result = detectFeaturesFromAST(ast);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.JSONParseSource, true);
   });
 
@@ -400,8 +403,9 @@ describe("detectFeaturesFromAST()", () => {
     ],
   ].forEach(([code, feature]) => {
     it(`should detect features when the typeof check does not decide the branch: ${code}`, () => {
-      const result = detectFeaturesFromAST(parse(code));
-      assert.strictEqual(result[feature], true);
+      const ast = parse(code);
+      assert.strictEqual(detectFeaturesFromAST(ast)[feature], true);
+      assert.strictEqual(detectWithGuards(ast)[feature], true);
     });
   });
 
@@ -414,20 +418,22 @@ describe("detectFeaturesFromAST()", () => {
     ],
   ].forEach(([code, feature]) => {
     it(`should not detect features guarded by an assigned typeof check: ${code}`, () => {
-      const result = detectFeaturesFromAST(parse(code));
+      const result = detectWithGuards(parse(code));
       assert.strictEqual(result[feature], false);
     });
   });
 
   it("should detect globals behind compound-assigned typeof checks", () => {
     const ast = parse('if ((ok += typeof Reflect !== "undefined")) Reflect.get(a, b);');
-    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(detectFeaturesFromAST(ast).Reflect, true);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.Reflect, true);
   });
 
   it("should not detect globals guarded by the last expression of a sequence", () => {
     const ast = parse('if ((setup(), typeof Reflect !== "undefined")) Reflect.get(a, b);');
-    const result = detectFeaturesFromAST(ast);
+    assert.strictEqual(detectFeaturesFromAST(ast).Reflect, false);
+    const result = detectWithGuards(ast);
     assert.strictEqual(result.Reflect, false);
   });
 
@@ -445,6 +451,7 @@ describe("detectFeaturesFromAST()", () => {
     'typeof Float16Array>"u"||Float16Array;',
     'typeof Float16Array<"u"&&Float16Array;',
     'if(typeof Float16Array<"u"){Float16Array;}',
+    "typeof Float16Array<`u`&&Float16Array;",
   ].forEach((code) => {
     it(`should not detect globals protected by minified guards: ${code}`, () => {
       const result = detectFeaturesFromAST(parse(code));
@@ -461,6 +468,7 @@ describe("detectFeaturesFromAST()", () => {
     'typeof Float16Array>"u"&&Float16Array;',
     'typeof Float16Array>"a"?Float16Array:void 0;',
     'typeof Float16Array<"z"?Float16Array:void 0;',
+    "typeof Float16Array<`${u}`&&Float16Array;",
     'typeof Float16Array.BYTES_PER_ELEMENT<"u"&&Float16Array;',
     'if((typeof Float16Array<"u")===false){Float16Array;}',
     'if(false===("u">typeof Float16Array)){Float16Array;}',
@@ -538,7 +546,7 @@ describe("detectFeaturesFromAST()", () => {
     ["typeof Float16Array<`u`&&Float16Array;", "Float16Array"],
   ].forEach(([code, feature]) => {
     it(`should not detect features behind member typeof guards: ${code}`, () => {
-      const result = detectFeaturesFromAST(parse(code));
+      const result = detectWithGuards(parse(code));
       assert.strictEqual(result[feature], false);
     });
   });
@@ -566,15 +574,222 @@ describe("detectFeaturesFromAST()", () => {
       'typeof JSON.parse === "function" ? JSON.parse(t, (k, v, { source }) => source) : 0;',
       "JSONParseSource",
     ],
-    [
-      'const native = typeof Uint8Array.fromBase64 === "function"; native ? Uint8Array.fromBase64(x) : 0;',
-      "Uint8ArrayFromBase64",
-    ],
   ].forEach(([code, feature]) => {
     it(`should detect features outside member typeof guards: ${code}`, () => {
-      const result = detectFeaturesFromAST(parse(code));
+      const result = detectWithGuards(parse(code));
       assert.strictEqual(result[feature], true);
     });
+  });
+
+  const probe = 'typeof Uint8Array.fromBase64 === "function"';
+  const call = "Uint8Array.fromBase64(text)";
+  const declaration = `function decode(text) {return ${call}}`;
+  [
+    ["inline method check", `if (${probe}) ${call}`, false],
+    ["saved check", `const ok = ${probe}; if (ok) ${call}`, false],
+    [
+      "check copied from a loop initializer",
+      `for (var native=${probe}; false;) {} const ok=native; if(ok) ${call}`,
+      false,
+    ],
+    [
+      "later saved check",
+      `function decode(text){if(ok) return ${call}; return fallback(text)} const ok=${probe}; export {decode}`,
+      false,
+    ],
+    [
+      "later exported check",
+      `const decode=text=>ok ? ${call} : null; export const ok=${probe};`,
+      false,
+    ],
+    [
+      "later shadowed check",
+      `function decode(text,ok){if(ok) return ${call}} const ok=${probe};`,
+      true,
+    ],
+    [
+      "uninitialized var check",
+      `decode(); function decode(){if(!missing) ${call}} var missing=typeof Uint8Array.fromBase64==="undefined";`,
+      true,
+    ],
+    ["reference before declaration", `if (${probe}) decode(text); ${declaration}`, false],
+    ["late unguarded reference", `${declaration} if (${probe}) decode(text); decode(text);`, true],
+    ["direct eval", `${declaration} if (${probe}) decode(text); eval("decode(text)");`, true],
+    [
+      "nested direct eval before declaration",
+      `function run(src){eval(src)} ${declaration} if (${probe}) decode(text); run("decode(text)");`,
+      true,
+    ],
+    [
+      "eval with a shadowing parameter",
+      `${declaration} if (${probe}) decode(text); function run(decode){eval("decode(text)")}`,
+      false,
+    ],
+    [
+      "indirect eval in a module",
+      `${declaration} if (${probe}) decode(text); eval?.("decode(text)");`,
+      false,
+    ],
+    ["an empty eval call", `${declaration} if (${probe}) decode(text); eval();`, false],
+    [
+      "direct eval with an inline feature check",
+      `function decode(text){if (${probe}) ${call}} eval("decode(text)");`,
+      false,
+    ],
+    ["exported saved guard", `export const ok = ${probe}; if (ok) ${call}`, false],
+    [
+      "conditional var initializer",
+      `const a=typeof Uint8Array.fromBase64==="undefined"; if (flag) {var b=a} if (!b) ${call}`,
+      true,
+    ],
+    [
+      "default parameter lookup",
+      `${declaration} if (${probe}) decode(text); function use(x=decode()){var decode=()=>1} use();`,
+      true,
+    ],
+    [
+      "deferred class field",
+      `function factory(){return class { field = ${call} }} if (${probe}) factory()`,
+      true,
+    ],
+    ["unreferenced function", declaration, true],
+    ["exported function", `export ${declaration} if (${probe}) decode(text);`, true],
+    [
+      "recursive function",
+      `function decode(){if (${probe}) decode(); ${call}} if (${probe}) decode();`,
+      true,
+    ],
+    ["shadowed flag", `const ok=${probe}; function f(ok){if(ok) ${call}}`, true],
+    ["shadowed declaration", `${declaration} function f(decode){if (${probe}) decode()}`, true],
+  ].forEach(([name, code, guarded]) => {
+    it(`checks ${name} in all guard modes`, () => {
+      const ast = parse(code);
+      assert.strictEqual(detectFeaturesFromAST(ast).Uint8ArrayFromBase64, true);
+      assert.strictEqual(
+        detectFeaturesFromAST(ast, "", undefined, { checkGuards: false }).Uint8ArrayFromBase64,
+        true,
+      );
+      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, guarded);
+    });
+  });
+
+  it("isolates guard modes and their results when reusing one AST", () => {
+    const ast = parse(`${declaration} const ok=${probe}; if (ok) decode(text);`);
+    const modes = [{ checkGuards: true }, { checkGuards: false }, { checkGuards: true }, undefined];
+    const results = modes.map((options) => detectFeaturesFromAST(ast, "", undefined, options));
+    assert.deepStrictEqual(
+      results.map((result) => result.Uint8ArrayFromBase64),
+      [false, true, false, true],
+    );
+  });
+
+  it("reports a script-global function called through a global object alias", () => {
+    const code = `${declaration} const root=globalThis; if (${probe}) decode(text); root.decode(text);`;
+    const ast = acorn.parse(code, { ecmaVersion: 2025, sourceType: "script" });
+    assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, true);
+  });
+
+  const block = `{ ${declaration} if (${probe}) decode(text); }`;
+  [
+    ["module", "", "{ function decode() {} } decode(text);", true],
+    ["script", '"use strict";', "{ function decode() {} } decode(text);", true],
+    ["module", "", "switch (0) { case 0: function decode() {} } decode(text);", true],
+    ["module", "", "{ function decode() {} decode(text); }", false],
+    ["module", "", "decode(text); function decode() {}", false],
+    ["module", "", "var decode = fallback; decode(text);", false],
+    ["module", "", "class Codec { static { var decode; } } decode(text);", true],
+    ["module", "", "class Codec { static { { var decode = fallback; } decode(text); } }", false],
+  ].forEach(([sourceType, directive, body, reported]) => {
+    it(`resolves decode in ${sourceType} for ${body}`, () => {
+      const code = `${declaration} if (${probe}) decode(text); function run(){${directive}${body}} run();`;
+      const ast = acorn.parse(code, { ecmaVersion: 2025, sourceType });
+      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, reported);
+    });
+  });
+  [
+    ["an unguarded call outside a script block", `${block} decode(text)`, true],
+    ["a block function called through the global object", `${block} globalThis.decode(text)`, true],
+    ["a block function inside another function", `function run(){${block} decode(text)}`, true],
+    [
+      "a function declared inside a switch",
+      `switch (x){case 1: ${declaration} if (${probe}) decode(text)} decode(text)`,
+      true,
+    ],
+    ["a script block with only a guarded local call", block, true],
+    [
+      "a guard inside the block function",
+      `{function decode(){if (${probe}) ${call}}} decode()`,
+      false,
+    ],
+    ["a strict script block", `""; "use strict"; ${block}`, false],
+    ["a strict function block", `function run(){"use strict"; ${block}}`, false],
+    ["a class method block", `class C { run(){${block}} }`, false],
+    [
+      "a function body declaration",
+      `function run(){${declaration} if (${probe}) decode(text)}`,
+      false,
+    ],
+  ].forEach(([name, code, reported]) => {
+    it(`checks ${name} with guards enabled`, () => {
+      const ast = acorn.parse(code, { ecmaVersion: 2025, sourceType: "script" });
+      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, reported);
+    });
+  });
+
+  [
+    ["Uint8Array.fromBase64(x)", "Uint8ArrayFromBase64"],
+    ["Uint8Array.fromHex(x)", "Uint8ArrayFromHex"],
+    ["bytes.toBase64()", "Uint8ArrayToBase64"],
+    ["bytes.toHex()", "Uint8ArrayToHex"],
+    ["bytes.setFromBase64(x)", "Uint8ArraySetFromBase64"],
+    ["bytes.setFromHex(x)", "Uint8ArraySetFromHex"],
+  ].forEach(([usage, feature]) => {
+    it(`checks the Uint8Array codec guard for ${feature} on the matching branch`, () => {
+      const prefix = "const bytes=new Uint8Array(1);";
+      assert.strictEqual(
+        detectWithGuards(parse(`${prefix} if (${probe}) ${usage}`))[feature],
+        false,
+      );
+      assert.strictEqual(
+        detectWithGuards(parse(`${prefix} if (!(${probe})) ${usage}`))[feature],
+        true,
+      );
+    });
+  });
+
+  it("keeps a script-global function finding for a destructured reference", () => {
+    const source = `${declaration} const root=globalThis; if (${probe}) decode(text); const {decode: run}=root; run(text)`;
+    const ast = acorn.parse(source, { ecmaVersion: 2025 });
+    assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, true);
+  });
+
+  [
+    ['const {"decode": run}=globalThis; run()', true],
+    ['Reflect.get(globalThis,"decode")()', true],
+    ["const win=globalThis.window; win.decode()", true],
+    ["const root=globalThis.globalThis; root.decode()", true],
+    ['function run(decode){eval("globalThis.decode(text)")} run(null)', true],
+    ["table[key]", false],
+  ].forEach(([extra, expected]) => {
+    it(`checks script-global access through ${extra}`, () => {
+      const code = `${declaration} if (${probe}) decode(text); ${extra};`;
+      const ast = acorn.parse(code, { ecmaVersion: 2025 });
+      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, expected);
+    });
+  });
+
+  it("preserves an unknown receiver when collecting polyfill evidence", () => {
+    const source =
+      'function last(x){return x.findLast(f)} if(typeof Array.prototype.findLast === "function") last(xs)';
+    const receivers = new Map();
+    const result = detectFeaturesFromAST(parse(source), source, receivers, { checkGuards: true });
+    assert.strictEqual(result.ArrayFindLast, true);
+    assert.deepStrictEqual([...receivers.get("ArrayFindLast")], [null]);
+  });
+
+  it("preserves unrelated features behind a codec guard", () => {
+    const result = detectWithGuards(parse(`if (${probe}) Math.sumPrecise(xs)`));
+    assert.strictEqual(result.MathSumPrecise, true);
   });
 
   it("should not detect imported names as global references", () => {

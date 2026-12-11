@@ -11,6 +11,64 @@ const log = createTestLogger();
 log.info("Testing CLI functionality...\n");
 
 const esCheckPath = path.join(__dirname, "..", "..", "lib", "cli", "index.js");
+const cliOptions = { encoding: "utf8", stdio: "pipe" };
+[
+  [["--help"], /--checkGuards[^\n]*requires --checkFeatures/],
+  [["completion"], /--checkGuards/],
+  [["completion", "zsh"], /--checkGuards/],
+].forEach(([args, pattern]) => {
+  const output = execFileSync(process.execPath, [esCheckPath].concat(args), cliOptions);
+  assert.match(output, pattern);
+});
+
+const guardsFile = path.join(__dirname, "checkGuardsFixture.js");
+const guardsConfig = path.join(__dirname, "checkGuardsConfig.json");
+const guardedDecoder =
+  'function decode(text) { return Uint8Array.fromBase64(text); } const native = typeof Uint8Array.fromBase64 === "function"; const selected = native ? decode : fallback;';
+assert.strictEqual(fs.existsSync(guardsFile), false);
+assert.strictEqual(fs.existsSync(guardsConfig), false);
+fs.writeFileSync(guardsFile, guardedDecoder);
+try {
+  const config = { ecmaVersion: "es2022", files: [guardsFile], checkFeatures: true, cache: false };
+  const featureFlags = ["es2022", guardsFile, "--checkFeatures", "--noCache"];
+  const configuredFlags = ["es2022", guardsFile, "--config", guardsConfig, "--noCache"];
+  [
+    [featureFlags.concat("--checkGuards"), true, true],
+    [featureFlags.concat("--checkGuards=true"), true, true],
+    [["--checkGuards"].concat(featureFlags), true, true],
+    [["--config", guardsConfig], true, true],
+    [configuredFlags.concat("--checkGuards=false", "--checkFeatures"), true, false],
+    [configuredFlags.concat("--checkGuards=false"), true, false],
+    [configuredFlags, false, false],
+    [configuredFlags.concat("--checkFeatures=false"), false, true],
+    [["--config", guardsConfig, "--checkFeatures=false"], false, true],
+    [["--config", guardsConfig, "--checkGuards=false"], true, false],
+    [featureFlags.concat("--checkGuards=false"), true, false],
+    [["--config", guardsConfig], false, false],
+    [["es2022", guardsFile, "--checkGuards", "--noCache"], true, true],
+  ].forEach(([args, checkGuards, success]) => {
+    const configured = Object.assign({}, config, { checkGuards });
+    fs.writeFileSync(guardsConfig, JSON.stringify(configured));
+    const invoke = () => execFileSync(process.execPath, [esCheckPath].concat(args), cliOptions);
+    if (success) {
+      invoke();
+      return;
+    }
+    assert.throws(invoke, (error) =>
+      `${error.stdout}${error.stderr}`.includes("Uint8ArrayFromBase64"),
+    );
+  });
+  fs.writeFileSync(guardsConfig, JSON.stringify({ ...config, checkFeatures: false }));
+  fs.writeFileSync(guardsFile, 'Uint8Array.fromBase64("ungated");');
+  const explicit = [esCheckPath, "--config", guardsConfig, "--checkFeatures", "--checkGuards"];
+  assert.throws(
+    () => execFileSync(process.execPath, explicit, cliOptions),
+    (error) => `${error.stdout}${error.stderr}`.includes("Uint8ArrayFromBase64"),
+  );
+} finally {
+  fs.unlinkSync(guardsFile);
+  if (fs.existsSync(guardsConfig)) fs.unlinkSync(guardsConfig);
+}
 
 // Test 1: Check ES5 file passes
 log.info("Test 1: ES5 file should pass ES5 check");

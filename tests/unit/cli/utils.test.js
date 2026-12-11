@@ -24,6 +24,19 @@ function cleanupTestDir() {
 }
 
 describe("cli/utils.js", () => {
+  it("buildConfig allows an explicit false checkGuards override", () => {
+    const config = buildConfig(
+      "es2022",
+      ["bundle.js"],
+      { checkGuards: false },
+      { checkGuards: true },
+    );
+    assert.strictEqual(config.checkGuards, false);
+  });
+  it("buildConfig preserves a stored checkGuards option when CLI omits it", () => {
+    const config = buildConfig("es2022", ["bundle.js"], {}, { checkGuards: true });
+    assert.strictEqual(config.checkGuards, true);
+  });
   beforeEach(() => {
     if (!fs.existsSync(testDir)) {
       fs.mkdirSync(testDir, { recursive: true });

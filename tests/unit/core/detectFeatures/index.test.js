@@ -5,18 +5,6 @@ const detectFeatures = require("../../../../lib/core/detectFeatures");
 const detectPolyfills = detectFeatures.detectPolyfills;
 const filterPolyfilled = detectFeatures.filterPolyfilled;
 
-const parse = (code, sourceType = "script") => acorn.parse(code, { ecmaVersion: 2025, sourceType });
-
-function createSilentLogger() {
-  return {
-    info: () => {},
-    error: () => {},
-    warn: () => {},
-    debug: () => {},
-    isLevelEnabled: () => false,
-  };
-}
-
 const mockLogger = createSilentLogger();
 
 const testFeatureMap = {
@@ -32,6 +20,18 @@ const testFeatureMap = {
     /['"]object-assign['"]/,
   ],
 };
+
+const parse = (code, sourceType = "script") => acorn.parse(code, { ecmaVersion: 2025, sourceType });
+
+function createSilentLogger() {
+  return {
+    info: () => {},
+    error: () => {},
+    warn: () => {},
+    debug: () => {},
+    isLevelEnabled: () => false,
+  };
+}
 
 describe("detectFeatures / Basic functionality", () => {
   it("should throw when AST is not provided", () => {
@@ -353,6 +353,24 @@ describe("detectFeatures / Basic functionality", () => {
     }
   });
 
+  [
+    ["Float16Array", 13, "typeof Float16Array.prototype;"],
+    [
+      "Reflect",
+      5,
+      'function yes(x) { return true; } if (yes(typeof Reflect !== "undefined")) Reflect.get(a, b);',
+    ],
+  ].forEach(([feature, version, code]) => {
+    it(`reports the unsupported ${feature} read in every guard mode`, () => {
+      const ast = parse(code);
+      const check = (options) =>
+        detectFeatures(code, version, "script", new Set(), { ast, ...options });
+      assert.throws(() => check(), { features: [feature] });
+      assert.throws(() => check({ checkGuards: false }), { features: [feature] });
+      assert.throws(() => check({ checkGuards: true }), { features: [feature] });
+    });
+  });
+
   it("should allow member typeof guards", () => {
     const code = `
       export const b = (s) => typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : true;
@@ -360,6 +378,7 @@ describe("detectFeatures / Basic functionality", () => {
     `;
 
     const { unsupportedFeatures } = detectFeatures(code, 13, "module", new Set(), {
+      checkGuards: true,
       ast: parse(code, "module"),
     });
 

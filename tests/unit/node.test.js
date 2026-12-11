@@ -17,6 +17,69 @@ function cleanupTestDir() {
 }
 
 describe("Node API Tests", () => {
+  const codec = `import { decodeFallback, encodeFallback } from "./fallbacks.js";
+
+function decodeNative(text) {
+  return Uint8Array.fromBase64(text);
+}
+
+function encodeNative(buffer) {
+  return new Uint8Array(buffer).toBase64();
+}
+
+const hasNativeCodec = typeof Uint8Array.fromBase64 === "function";
+export const decode = hasNativeCodec ? decodeNative : decodeFallback;
+export const encode = hasNativeCodec ? encodeNative : encodeFallback;`;
+  const bundled =
+    "function d(t){return Uint8Array.fromBase64(t)}function e(b){return new Uint8Array(b).toBase64()}var n=typeof Uint8Array.fromBase64==`function`,a=n?d:f,b=n?e:g;";
+  test("runChecks isolates saved guards and function references between files", async () => {
+    const guarded = path.join(testDir, "guarded-codec.js");
+    const unguarded = path.join(testDir, "unguarded-codec.js");
+    fs.writeFileSync(guarded, codec);
+    fs.writeFileSync(
+      unguarded,
+      codec.replace('typeof Uint8Array.fromBase64 === "function"', "ready"),
+    );
+    const config = { ecmaVersion: "es2022", module: true, checkFeatures: true, checkGuards: true };
+    for (const [file, expected] of [
+      [guarded, []],
+      [unguarded, ["Uint8ArrayFromBase64", "Uint8ArrayToBase64"]],
+      [guarded, []],
+    ]) {
+      const result = await runChecks([{ ...config, files: [file] }]);
+      assert.deepStrictEqual(
+        result.errors.flatMap(({ err }) => err.features),
+        expected,
+      );
+    }
+  });
+
+  const both = ["Uint8ArrayFromBase64", "Uint8ArrayToBase64"];
+  [codec, bundled].forEach((source, index) => {
+    test(`runChecks applies opt-in codec guards to bundle ${index}`, async () => {
+      const file = path.join(testDir, `codec-${index}.js`);
+      const config = { files: [file], module: true, ecmaVersion: "es2022", cache: false };
+      for (const [flags, extra, expected] of [
+        [{ checkGuards: true }, "", []],
+        [{ checkFeatures: true }, "", both],
+        [{ checkFeatures: true, checkGuards: false }, "", both],
+        [{ checkFeatures: true, checkGuards: true }, "", []],
+        [
+          { checkFeatures: true, checkGuards: true },
+          "new Uint8Array(1).toBase64();",
+          ["Uint8ArrayToBase64"],
+        ],
+      ]) {
+        fs.writeFileSync(file, source + extra);
+        const result = await runChecks([{ ...config, ...flags }]);
+        assert.deepStrictEqual(
+          result.errors.flatMap(({ err }) => err.features),
+          expected,
+        );
+      }
+    });
+  });
+
   [
     ["JSON.parse(text, (k, v, context, raw = context.source) => raw);", "JSONParseSource"],
     ["JSON.parse(text, (k, v, context) => context.source);", "JSONParseSource"],
