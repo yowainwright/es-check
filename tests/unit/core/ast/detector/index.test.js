@@ -344,6 +344,16 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.StringIsWellFormed, true);
   });
 
+  ["export class", "export default class"].forEach((declaration) => {
+    it(`keeps a literal string method visible when ${declaration} String shadows the built-in`, () => {
+      const ast = parse(`
+        ${declaration} String { isWellFormed() { return true } }
+        if (typeof String.prototype.isWellFormed === "function") "hello".isWellFormed();
+      `);
+      assert.strictEqual(detectWithGuards(ast).StringIsWellFormed, true);
+    });
+  });
+
   [
     'function g(String) { return typeof String.prototype.isWellFormed === "function" && s.isWellFormed(); }',
     'function g(String) { return typeof String.prototype.isWellFormed !== "function" || s.isWellFormed(); }',
@@ -726,7 +736,7 @@ describe("detectFeaturesFromAST()", () => {
     ["a class method block", `class C { run(){${block}} }`, false],
     [
       "a function body declaration",
-      `function run(){${declaration} if (${probe}) decode(text)}`,
+      `function run(){${declaration} if (${probe}) decode(text); table[key]}`,
       false,
     ],
   ].forEach(([name, code, reported]) => {
@@ -764,17 +774,16 @@ describe("detectFeaturesFromAST()", () => {
   });
 
   [
-    ['const {"decode": run}=globalThis; run()', true],
-    ['Reflect.get(globalThis,"decode")()', true],
-    ["const win=globalThis.window; win.decode()", true],
-    ["const root=globalThis.globalThis; root.decode()", true],
-    ['function run(decode){eval("globalThis.decode(text)")} run(null)', true],
-    ["table[key]", false],
-  ].forEach(([extra, expected]) => {
+    'const {"decode": run}=globalThis; run()',
+    'Reflect.get(globalThis,"decode")()',
+    "const win=globalThis.window; win.decode()",
+    "const root=globalThis.globalThis; root.decode()",
+    'function run(decode){eval("globalThis.decode(text)")} run(null)',
+  ].forEach((extra) => {
     it(`checks script-global access through ${extra}`, () => {
       const code = `${declaration} if (${probe}) decode(text); ${extra};`;
       const ast = acorn.parse(code, { ecmaVersion: 2025 });
-      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, expected);
+      assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, true);
     });
   });
 

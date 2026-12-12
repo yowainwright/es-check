@@ -209,7 +209,7 @@ Here's a comprehensive list of all available options:
 | `--noCache`                   | Disable file caching (cache is enabled by default)                                                                          |
 | `-h, --help`                  | Display help for command                                                                                                    |
 
-With `--checkFeatures --checkGuards`, a `typeof` check can cover a method call in the matching branch or in a function selected exclusively by that check. ES Check also recognizes checks saved in variables and assumes their values still represent the original check. A saved `var` check covers only the truthy branch because a hoisted `var` can be read before its initializer runs.
+With `--checkFeatures --checkGuards`, a `typeof` check can cover a method call in the matching branch or in a function selected exclusively by that check. A top-level function declaration in a classic script can be called from another script, so calls inside it need their own guard. ES Check also recognizes checks saved in variables and assumes their values still represent the original check. A saved `var` check covers only the truthy branch because a hoisted `var` can be read before its initializer runs.
 
 A guard on any of the six Uint8Array base64 and hex methods covers the other five. This assumes the runtime provides the whole group. A partial polyfill can satisfy the check while leaving another method unavailable. [TC39 Uint8Array base64 proposal](https://github.com/tc39/proposal-arraybuffer-base64)
 

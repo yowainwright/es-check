@@ -32,6 +32,24 @@ export const decode = hasNativeCodec ? decodeNative : decodeFallback;
 export const encode = hasNativeCodec ? encodeNative : encodeFallback;`;
   const bundled =
     "function d(t){return Uint8Array.fromBase64(t)}function e(b){return new Uint8Array(b).toBase64()}var n=typeof Uint8Array.fromBase64==`function`,a=n?d:f,b=n?e:g;";
+  test("runChecks reports an unsupported method in a global function callable from another script", async () => {
+    const library = path.join(testDir, "library.js");
+    const caller = path.join(testDir, "caller.js");
+    fs.writeFileSync(
+      library,
+      `function decode(s) { return Uint8Array.fromBase64(s) }
+       if (typeof Uint8Array.fromBase64 === "function") decode("YQ==");`,
+    );
+    fs.writeFileSync(caller, 'decode("YQ==");');
+    const files = [library, caller];
+    const config = { files, ecmaVersion: "es2022", checkFeatures: true, checkGuards: true };
+    const result = await runChecks([config]);
+    assert.deepStrictEqual(
+      result.errors.map(({ file, err }) => [file, err.features]),
+      [[library, ["Uint8ArrayFromBase64"]]],
+    );
+  });
+
   test("runChecks isolates saved guards and function references between files", async () => {
     const guarded = path.join(testDir, "guarded-codec.js");
     const unguarded = path.join(testDir, "unguarded-codec.js");

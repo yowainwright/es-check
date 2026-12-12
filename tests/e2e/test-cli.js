@@ -23,8 +23,11 @@ const cliOptions = { encoding: "utf8", stdio: "pipe" };
 
 const guardsFile = path.join(__dirname, "checkGuardsFixture.js");
 const guardsConfig = path.join(__dirname, "checkGuardsConfig.json");
-const guardedDecoder =
-  'function decode(text) { return Uint8Array.fromBase64(text); } const native = typeof Uint8Array.fromBase64 === "function"; const selected = native ? decode : fallback;';
+const guardedDecoder = `(() => {
+  function decode(text) { return Uint8Array.fromBase64(text); }
+  const native = typeof Uint8Array.fromBase64 === "function";
+  return native ? decode : fallback;
+})();`;
 assert.strictEqual(fs.existsSync(guardsFile), false);
 assert.strictEqual(fs.existsSync(guardsConfig), false);
 fs.writeFileSync(guardsFile, guardedDecoder);
