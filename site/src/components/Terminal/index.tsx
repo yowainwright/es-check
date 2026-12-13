@@ -9,10 +9,7 @@ export function Terminal({
   width,
   className = "",
 }: TerminalProps) {
-  const style = {
-    ...(height ? { height } : {}),
-    ...(width ? { width } : {}),
-  };
+  const style = { height, width };
 
   return (
     <div id={id} className={`${TERMINAL.container} ${className}`} style={style}>

@@ -27,7 +27,8 @@ Less is more.
 - Reuse existing parser, detector, and constants patterns under `lib/`.
 - Base feature support on TC39 specifications, MDN browser-compat-data, and core-js-compat. Use the existing generators under `scripts/generate/`.
 - Add focused unit tests for every detector behavior change, then run `pnpm test` for release-grade validation.
-- Prefer `pnpm lint` for the configured Oxlint and published `oxlint-plugin-legibility` checks; warnings must fail. Do not copy plugin implementations into this repository.
+- Run `pnpm lint:session` before finishing a session that changed code. Fix warnings and errors in scope, then rerun the command. Report any remaining failures.
+- Pre-commit and CI use `pnpm lint`, where warnings are advisory. Use the published `oxlint-plugin-legibility` rules. Do not copy plugin implementations into this repository.
 - Keep functions small, flat, and single-purpose. Hoist branch conditions into named booleans.
 
 ## Structure Checks

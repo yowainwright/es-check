@@ -44,7 +44,7 @@ jobs:
         with:
           version: 2026.9.15
 
-      - run: pnpm run lint:ci
+      - run: pnpm lint --format github
 
       - run: pnpm test
         env:

@@ -40,6 +40,37 @@
   },
   "overrides": [
     {
+      "files": ["lib/**/*", "site/src/**/*"],
+      "rules": {
+        "legibility/no-unmatched-comments": ["error", { "matchers": ["\\n"] }],
+        "legibility/require-jsdoc-multiline-comments": "error"
+      }
+    },
+    {
+      "files": ["lib/constants/browserslist/support/index.js"],
+      "rules": {
+        "legibility/no-unmatched-comments": [
+          "error",
+          { "prefixIdentifiers": ["Generated from @mdn/browser-compat-data"] }
+        ]
+      }
+    },
+    {
+      "files": ["site/src/vite-env.d.ts"],
+      "rules": {
+        "legibility/no-unmatched-comments": [
+          "error",
+          { "matchers": ["^/ <reference types=\"vite/client\" />$"] }
+        ]
+      }
+    },
+    {
+      "files": ["site/src/analytics.ts"],
+      "rules": {
+        "legibility/no-standalone-array-mutations": "off"
+      }
+    },
+    {
       "files": ["scripts/**/*.js", "scripts/**/*.ts"],
       "rules": {
         "legibility/hoist-if-operators": "off",

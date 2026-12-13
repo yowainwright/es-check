@@ -28,7 +28,5 @@ export function startAnalytics(router: RegisteredRouter) {
 }
 
 function gtag(..._command: unknown[]) {
-  // Google Tag intercepts push on the original dataLayer array.
-  // oxlint-disable-next-line legibility/no-standalone-array-mutations
   window.dataLayer.push(arguments);
 }
