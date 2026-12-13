@@ -374,6 +374,14 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.ArrayFindLast, true);
   });
 
+  it("reports findLast on conditional typed arrays despite an Array prototype guard", () => {
+    const ast = parse(`
+      const data = wide ? new Uint16Array(buf) : new Uint8Array(buf);
+      if (typeof Array.prototype.findLast === "function") data.findLast(f);
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayFindLast, true);
+  });
+
   it("should not detect features behind member typeof guards on a matching receiver", () => {
     const ast = parse('typeof Array.prototype.at === "function" ? [1, 2].at(-1) : 0;');
     const result = detectFeaturesFromAST(ast);
@@ -529,6 +537,11 @@ describe("detectFeaturesFromAST()", () => {
       'typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(x) : null;',
       "Uint8ArrayFromBase64",
     ],
+    ['typeof Array.fromAsync === "function" ? Array.fromAsync(items) : null;', "ArrayFromAsync"],
+    [
+      'if (typeof Array.prototype.toSorted === "function") Array.prototype.toSorted();',
+      "ArrayToSorted",
+    ],
     [
       'if (typeof String.prototype.isWellFormed === "function") { s.isWellFormed(); }',
       "StringIsWellFormed",
@@ -566,6 +579,10 @@ describe("detectFeaturesFromAST()", () => {
       "StringIsWellFormed",
     ],
     ['typeof String.prototype.at === "function" ? arr.findLast(f) : 0;', "ArrayFindLast"],
+    [
+      'if (typeof Array.prototype.toSorted === "function") { const Array = other; Array.prototype.toSorted(); }',
+      "ArrayToSorted",
+    ],
     ["typeof Float16Array<`${u}`&&Float16Array;", "Float16Array"],
     [
       'typeof Uint8Array.prototype.fromBase64 === "function" ? Uint8Array.fromBase64(x) : 0;',
