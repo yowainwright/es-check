@@ -390,6 +390,34 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
+  it("reports a captured array replaced by a typed array before the call", () => {
+    const code = `
+      let data = [];
+      const sort = () => typeof Array.prototype.toSorted === "function"
+        ? data.toSorted() : data.slice().sort();
+      data = new Uint8Array([2, 1]);
+      sort();
+    `;
+    const ast = parse(code, "module");
+    const check = () => detectFeatures(code, 13, "module", new Set(), { ast });
+    assert.throws(check, { features: ["ArrayToSorted"] });
+  });
+
+  it("keeps an array-only polyfill from masking a captured typed array", () => {
+    const code = `
+      if (!Array.prototype.toSorted) Array.prototype.toSorted = function () {};
+      var data = [];
+      function sort() {
+        if (typeof Array.prototype.toSorted === "function") return data.toSorted();
+      }
+      data = new Uint8Array(2);
+      sort();
+    `;
+    const options = { ast: parse(code), checkForPolyfills: true };
+    const check = () => detectFeatures(code, 13, "script", new Set(), options);
+    assert.throws(check, { features: ["ArrayToSorted"] });
+  });
+
   it("should report globals in disjunctive typeof guards", () => {
     const code = 'if (fallback || typeof Reflect !== "undefined") { Reflect.get(a, b); }';
 

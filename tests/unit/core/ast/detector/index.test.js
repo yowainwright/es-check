@@ -404,6 +404,142 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.MapGetOrInsert, false);
   });
 
+  [
+    [
+      "MapGetOrInsert",
+      `
+      let cache = new Map();
+      const read = () => typeof Map.prototype.getOrInsert === "function" && cache.getOrInsert(k, v);
+      cache = new WeakMap();
+      read();
+    `,
+    ],
+    [
+      "ArrayToSorted",
+      `
+      let data = [];
+      function sort() {
+        const items = data.slice();
+        if (typeof Array.prototype.toSorted === "function") return items.toSorted();
+      }
+      data = new Uint8Array(2);
+      sort();
+    `,
+    ],
+    [
+      "ArrayFindLast",
+      `
+      const box = {};
+      box.data = [];
+      const read = () => () => typeof Array.prototype.findLast === "function" && box.data.findLast(f);
+      box.data = new Uint8Array(2);
+      read()();
+    `,
+    ],
+    [
+      "ArrayToSorted",
+      `
+      let data = new Uint8Array(2);
+      const sort = () => typeof Uint8Array.prototype.toSorted === "function" && data.toSorted();
+      data = [];
+      sort();
+    `,
+    ],
+  ].forEach(([feature, code]) => {
+    it(`reports ${feature} on a replaced closure receiver: ${code}`, () => {
+      assert.strictEqual(detectFeaturesFromAST(parse(code))[feature], true);
+    });
+  });
+
+  [
+    ["ArrayToSorted", "const data = []; const sort = () => data.toSorted();", "Array"],
+    ["ArrayToSorted", "function sort() { let data = []; return data.toSorted(); }", "Array"],
+    [
+      "ArrayToSorted",
+      "const data = new Uint8Array(1); const sort = () => data.toSorted();",
+      "Uint8Array",
+    ],
+    ["ArrayToSorted", "new Int16Array(2).toSorted();", "Int16Array"],
+    ["MapGetOrInsert", "new WeakMap().getOrInsert(k, v);", "WeakMap"],
+    [
+      "MapGetOrInsert",
+      "const cache = new Map(); const read = () => cache.getOrInsert(k, v);",
+      "Map",
+    ],
+  ].forEach(([feature, body, builtin]) => {
+    it(`respects an exact ${builtin} guard for ${body}`, () => {
+      const method = feature === "ArrayToSorted" ? "toSorted" : "getOrInsert";
+      const code = `if (typeof ${builtin}.prototype.${method} === "function") { ${body} }`;
+      assert.strictEqual(detectFeaturesFromAST(parse(code))[feature], false);
+    });
+  });
+
+  [
+    `class Box {
+       data = [];
+       sort() { if (typeof Array.prototype.toSorted === "function") this.data.toSorted(); }
+     }
+     const box = new Box();
+     box.data = new Uint8Array(2);
+     box.sort();`,
+    `let data = [];
+     class Box { sorted = typeof Array.prototype.toSorted === "function" && data.toSorted(); }
+     data = new Uint8Array(2);
+     new Box();`,
+    `let data = [];
+     function change() { data = new Uint8Array(2); }
+     change();
+     if (typeof Array.prototype.toSorted === "function") data.toSorted();`,
+    `let data = [];
+     change();
+     if (typeof Array.prototype.toSorted === "function") data.toSorted();
+     function change() { data = new Uint8Array(2); }`,
+    `const box = {};
+     box.data = [];
+     function change(key) { box[key] = new Uint8Array(2); }
+     change("data");
+     if (typeof Array.prototype.toSorted === "function") box.data.toSorted();`,
+    `let data = [];
+     for (let i = 0; i < 2; i++) {
+       if (typeof Array.prototype.toSorted === "function") data.toSorted();
+       data = new Uint8Array(2);
+     }`,
+    `let data = [];
+     const sort = () => {
+       let copy = [];
+       if (flag) copy = data;
+       if (typeof Array.prototype.toSorted === "function") copy.toSorted();
+     };
+     data = new Uint8Array(2);
+     sort();`,
+  ].forEach((code) => {
+    it(`does not trust an earlier array assignment across deferred or repeated execution: ${code}`, () => {
+      assert.strictEqual(detectFeaturesFromAST(parse(code)).ArrayToSorted, true);
+    });
+  });
+
+  it("keeps a guard when the nested write shadows the outer array", () => {
+    const ast = parse(`
+      let data = [];
+      function change(data) { data = new Uint8Array(2); }
+      change();
+      if (typeof Array.prototype.toSorted === "function") data.toSorted();
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayToSorted, false);
+  });
+
+  [
+    "let data = []; const read = () => data.toSorted(); read();",
+    "var data = []; function read() { return data.toSorted(); } read();",
+    "let data = []; for (const item of items) data.push(item); data.toSorted();",
+    "let data = []; const read = () => data.toSorted(); function change(data) { data = []; } read();",
+  ].forEach((body) => {
+    it(`keeps an Array guard when the binding is unchanged: ${body}`, () => {
+      const code = `if (typeof Array.prototype.toSorted === "function") { ${body} }`;
+      assert.strictEqual(detectFeaturesFromAST(parse(code)).ArrayToSorted, false);
+    });
+  });
+
   it("should detect JSON source reads inside typeof", () => {
     const ast = parse("JSON.parse(text, (k, v, context) => typeof context.source);");
     const result = detectFeaturesFromAST(ast);
