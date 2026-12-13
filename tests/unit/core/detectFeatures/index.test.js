@@ -381,6 +381,54 @@ describe("detectFeatures / Basic functionality", () => {
     assert.deepStrictEqual(unsupportedFeatures, []);
   });
 
+  it("accepts a guarded template literal on ES2017", () => {
+    const code =
+      'if (typeof String.prototype.isWellFormed === "function") `hello ${name}`.isWellFormed();';
+    const result = detectFeatures(code, 8, "script", new Set(), { ast: parse(code) });
+    assert.deepStrictEqual(result.unsupportedFeatures, []);
+  });
+
+  it("still checks the factory inside a guarded Promise call", () => {
+    const code =
+      'if (typeof Promise.prototype.finally === "function") Array.fromAsync(xs).finally(cleanup);';
+    const check = () => detectFeatures(code, 8, "script", new Set(), { ast: parse(code) });
+    assert.throws(check, { features: ["ArrayFromAsync"] });
+  });
+
+  [
+    [8, "Promise", "finally", "Promise.resolve(42).finally(cleanup)", "PromiseFinally"],
+    [8, "String", "isWellFormed", "String.raw`hello`.isWellFormed()", "StringIsWellFormed"],
+    [13, "ArrayBuffer", "transfer", "new ArrayBuffer(8).transfer()", "ArrayBufferTransfer"],
+    [
+      13,
+      "DataView",
+      "getFloat16",
+      "new DataView(new ArrayBuffer(8)).getFloat16(0)",
+      "DataViewGetFloat16",
+    ],
+    [
+      8,
+      "Promise",
+      "finally",
+      "new Promise(resolve => resolve()).finally(cleanup)",
+      "PromiseFinally",
+    ],
+  ].forEach(([version, builtin, method, call, feature]) => {
+    const guard = `typeof ${builtin}.prototype.${method} === "function"`;
+
+    it(`accepts a guarded ${call}`, () => {
+      const code = `if (${guard}) ${call};`;
+      const result = detectFeatures(code, version, "script", new Set(), { ast: parse(code) });
+      assert.deepStrictEqual(result.unsupportedFeatures, []);
+    });
+
+    it(`reports ${call} when ${builtin} is shadowed inside the guard`, () => {
+      const code = `if (${guard}) { const ${builtin} = other; ${call}; }`;
+      const check = () => detectFeatures(code, version, "script", new Set(), { ast: parse(code) });
+      assert.throws(check, { features: [feature] });
+    });
+  });
+
   it("should report member features outside typeof guards", () => {
     const code = 'typeof String.prototype.isWellFormed === "function"; s.isWellFormed();';
 
@@ -388,6 +436,40 @@ describe("detectFeatures / Basic functionality", () => {
       () => detectFeatures(code, 13, "script", new Set(), { ast: parse(code) }),
       (error) => error.features.includes("StringIsWellFormed"),
     );
+  });
+
+  it("reports a captured array replaced by a typed array before the call", () => {
+    const code = `
+      let data = [];
+      const sort = () => typeof Array.prototype.toSorted === "function"
+        ? data.toSorted() : data.slice().sort();
+      data = new Uint8Array([2, 1]);
+      sort();
+    `;
+    const ast = parse(code, "module");
+    const check = () => detectFeatures(code, 13, "module", new Set(), { ast });
+    assert.throws(check, { features: ["ArrayToSorted"] });
+  });
+
+  [
+    ["Array", "Uint8Array"],
+    ["Uint8Array", "Array"],
+  ].forEach(([original, replacement]) => {
+    it(`keeps a ${original} polyfill from masking a captured ${replacement}`, () => {
+      const path = `${original}.prototype.toSorted`;
+      const code = `
+        if (!${path}) ${path} = function () {};
+        var data = new ${original}(2);
+        function sort() {
+          if (typeof ${path} === "function") return data.toSorted();
+        }
+        data = new ${replacement}(2);
+        sort();
+      `;
+      const options = { ast: parse(code), checkForPolyfills: true };
+      const check = () => detectFeatures(code, 13, "script", new Set(), options);
+      assert.throws(check, { features: ["ArrayToSorted"] });
+    });
   });
 
   it("should report globals in disjunctive typeof guards", () => {

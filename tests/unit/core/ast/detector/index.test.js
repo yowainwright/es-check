@@ -404,6 +404,104 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.MapGetOrInsert, false);
   });
 
+  [
+    "items.toSorted()",
+    "items.slice().toSorted()",
+    "box.items.toSorted()",
+    "new Uint8Array(2).toSorted()",
+  ].forEach((call) => {
+    it(`requires an unambiguous Array receiver for ${call}`, () => {
+      const ast = parse(`if (typeof Array.prototype.toSorted === "function") ${call};`);
+      assert.strictEqual(detectFeaturesFromAST(ast).ArrayToSorted, true);
+    });
+  });
+
+  [
+    [
+      "String",
+      "isWellFormed",
+      "StringIsWellFormed",
+      [
+        "``",
+        "String.fromCharCode(65)",
+        "String.fromCodePoint(65)",
+        "RegExp.escape(name)",
+        '"abc".replace("a", x)',
+        '"abc".replaceAll(/a/g, x)',
+        '("hi" + name)',
+        "`hi`.trim().slice(1)",
+      ],
+      ["tag`hi`", "String.custom()", "value.trim()", "(1 + count)", '"abc".replace(custom, x)'],
+    ],
+    [
+      "Promise",
+      "finally",
+      "PromiseFinally",
+      [
+        'Promise["resolve"](x).then(f).catch(g)',
+        "Promise.reject(x)",
+        "Promise.all(xs)",
+        "Promise.race(xs)",
+        "Promise.any(xs)",
+        "Promise.allSettled(xs)",
+        "Promise.try(f)",
+        "Array.fromAsync(xs)",
+        "Promise.withResolvers().promise",
+        "new Promise(f).then(g)",
+        "(async () => 1)()",
+        'import("mod")',
+      ],
+      ["Promise.custom()", "Promise.withResolvers()", "value.then(f)", "(async function* () {})()"],
+    ],
+    [
+      "ArrayBuffer",
+      "transfer",
+      "ArrayBufferTransfer",
+      [
+        "new ArrayBuffer(8).slice(1)",
+        "new Uint8Array(4).buffer",
+        "new Uint8Array([1, 2]).buffer",
+        "new DataView(new ArrayBuffer(8)).buffer",
+        "Uint8Array.of(1).buffer",
+      ],
+      [
+        "new Uint8Array(shared).buffer",
+        "new SharedArrayBuffer(8).slice(1)",
+        "new DataView(shared).buffer",
+      ],
+    ],
+  ].forEach(([builtin, method, feature, matching, uncertain]) => {
+    const guard = `typeof ${builtin}.prototype.${method} === "function"`;
+    [...matching, ...uncertain].forEach((receiver) => {
+      const call = `${receiver}.${method}()`;
+      it(`checks ${call} under the ${builtin} guard`, () => {
+        const ast = parse(`if (${guard}) ${call};`);
+        assert.strictEqual(detectFeaturesFromAST(ast)[feature], uncertain.includes(receiver));
+        assert.strictEqual(detectFeaturesFromAST(parse(call))[feature], true);
+      });
+    });
+  });
+
+  it("does not use an earlier array assignment as proof inside a closure", () => {
+    const ast = parse(`
+      let items = [];
+      const sort = () => typeof Array.prototype.toSorted === "function" && items.slice().toSorted();
+      items = new Uint8Array(2);
+      sort();
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayToSorted, true);
+  });
+
+  it("keeps an uncertain map call visible when the binding changes", () => {
+    const ast = parse(`
+      let cache = new Map();
+      const read = () => typeof Map.prototype.getOrInsert === "function" && cache.getOrInsert(k, v);
+      cache = new WeakMap();
+      read();
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).MapGetOrInsert, true);
+  });
+
   it("should detect JSON source reads inside typeof", () => {
     const ast = parse("JSON.parse(text, (k, v, context) => typeof context.source);");
     const result = detectFeaturesFromAST(ast);
@@ -538,6 +636,15 @@ describe("detectFeaturesFromAST()", () => {
       "Uint8ArrayFromBase64",
     ],
     ['typeof Array.fromAsync === "function" ? Array.fromAsync(items) : null;', "ArrayFromAsync"],
+    ['if (typeof Array.prototype.toSorted === "function") [1].toSorted();', "ArrayToSorted"],
+    [
+      'if (typeof Uint8Array.prototype.toSorted === "function") new Uint8Array(2).toSorted();',
+      "ArrayToSorted",
+    ],
+    [
+      'if (typeof WeakMap.prototype.getOrInsert === "function") new WeakMap().getOrInsert(k, v);',
+      "MapGetOrInsert",
+    ],
     [
       'if (typeof Array.prototype.toSorted === "function") Array.prototype.toSorted();',
       "ArrayToSorted",
@@ -574,6 +681,15 @@ describe("detectFeaturesFromAST()", () => {
   });
 
   [
+    [
+      'if (typeof Array.prototype.toSorted === "function") { const items = []; items.toSorted(); }',
+      "ArrayToSorted",
+    ],
+    [
+      'if (typeof String.prototype.isWellFormed === "function") [1].isWellFormed();',
+      "StringIsWellFormed",
+    ],
+    ['if (typeof Set.prototype.union === "function") set.union(other);', "SetUnion"],
     [
       'typeof String.prototype.isWellFormed === "function" ? 0 : 1; s.isWellFormed();',
       "StringIsWellFormed",
