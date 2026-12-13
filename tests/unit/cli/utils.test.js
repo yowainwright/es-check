@@ -28,7 +28,6 @@ describe("cli/utils.js", () => {
     const base = {
       module: true,
       checkFeatures: true,
-      checkGuards: true,
       checkForPolyfills: true,
       ignorePolyfillable: "core-js",
     };
@@ -36,19 +35,6 @@ describe("cli/utils.js", () => {
     Object.entries(base).forEach(([key, value]) => assert.strictEqual(config[key], value, key));
   });
 
-  it("buildConfig allows an explicit false checkGuards override", () => {
-    const config = buildConfig(
-      "es2022",
-      ["bundle.js"],
-      { checkGuards: false },
-      { checkGuards: true },
-    );
-    assert.strictEqual(config.checkGuards, false);
-  });
-  it("buildConfig preserves a stored checkGuards option when CLI omits it", () => {
-    const config = buildConfig("es2022", ["bundle.js"], {}, { checkGuards: true });
-    assert.strictEqual(config.checkGuards, true);
-  });
   beforeEach(() => {
     if (!fs.existsSync(testDir)) {
       fs.mkdirSync(testDir, { recursive: true });

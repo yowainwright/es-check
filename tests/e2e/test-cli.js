@@ -12,99 +12,45 @@ log.info("Testing CLI functionality...\n");
 
 const esCheckPath = path.join(__dirname, "..", "..", "lib", "cli", "index.js");
 const cliOptions = { encoding: "utf8", stdio: "pipe" };
-[
-  [["--help"], /--checkGuards[^\n]*requires --checkFeatures/],
-  [["completion"], /--checkGuards/],
-  [["completion", "zsh"], /--checkGuards/],
-].forEach(([args, pattern]) => {
-  const output = execFileSync(process.execPath, [esCheckPath].concat(args), cliOptions);
-  assert.match(output, pattern);
-});
-
-const guardsFile = path.join(__dirname, "checkGuardsFixture.js");
-const guardsConfig = path.join(__dirname, "checkGuardsConfig.json");
-const guardedDecoder = `(() => {
-  function decode(text) { return Uint8Array.fromBase64(text); }
-  const native = typeof Uint8Array.fromBase64 === "function";
-  return native ? decode : fallback;
-})();`;
-assert.strictEqual(fs.existsSync(guardsFile), false);
-assert.strictEqual(fs.existsSync(guardsConfig), false);
-fs.writeFileSync(guardsFile, guardedDecoder);
+const featureFile = path.join(__dirname, "temp-feature-config.js");
+const featureConfig = path.join(__dirname, "temp-feature-config.json");
+assert.strictEqual(fs.existsSync(featureFile), false);
+assert.strictEqual(fs.existsSync(featureConfig), false);
+const configured = [esCheckPath, "--config", featureConfig];
+const featureOptions = {
+  ecmaVersion: "es2022",
+  files: [featureFile],
+  module: true,
+  checkFeatures: true,
+  checkForPolyfills: true,
+  ignorePolyfillable: "core-js",
+};
 try {
-  const config = { ecmaVersion: "es2022", files: [guardsFile], checkFeatures: true, cache: false };
-  const featureFlags = ["es2022", guardsFile, "--checkFeatures", "--noCache"];
-  const configuredFlags = ["es2022", guardsFile, "--config", guardsConfig, "--noCache"];
-  [
-    [featureFlags.concat("--checkGuards"), true, true],
-    [featureFlags.concat("--checkGuards=true"), true, true],
-    [["--checkGuards"].concat(featureFlags), true, true],
-    [["--config", guardsConfig], true, true],
-    [configuredFlags.concat("--checkGuards=false", "--checkFeatures"), true, false],
-    [configuredFlags.concat("--checkGuards=false"), true, false],
-    [configuredFlags, false, false],
-    [configuredFlags.concat("--checkFeatures=false"), false, true],
-    [["--config", guardsConfig, "--checkFeatures=false"], false, true],
-    [["--config", guardsConfig, "--checkGuards=false"], true, false],
-    [featureFlags.concat("--checkGuards=false"), true, false],
-    [["--config", guardsConfig], false, false],
-    [["es2022", guardsFile, "--checkGuards", "--noCache"], true, true],
-  ].forEach(([args, checkGuards, success]) => {
-    const configured = Object.assign({}, config, { checkGuards });
-    fs.writeFileSync(guardsConfig, JSON.stringify(configured));
-    const invoke = () => execFileSync(process.execPath, [esCheckPath].concat(args), cliOptions);
-    if (success) {
-      invoke();
-      return;
-    }
-    assert.throws(invoke, (error) =>
-      `${error.stdout}${error.stderr}`.includes("Uint8ArrayFromBase64"),
-    );
-  });
-  const moduleConfig = {
-    ...config,
-    module: true,
-    checkGuards: true,
-    checkForPolyfills: true,
-    ignorePolyfillable: "core-js",
-  };
-  fs.writeFileSync(guardsConfig, JSON.stringify(moduleConfig));
-  const moduleSource = `
-    function decode(text) { return Uint8Array.fromBase64(text); }
-    export const read = typeof Uint8Array.fromBase64 === "function" ? decode : fallback;
-    Array.fromAsync(items);
-  `;
-  fs.writeFileSync(guardsFile, moduleSource);
-  execFileSync(process.execPath, [esCheckPath, ...configuredFlags], cliOptions);
-  [configuredFlags, ["--config", guardsConfig]].forEach((args) => {
-    const flags = [esCheckPath, ...args, "--ignorePolyfillable=false"];
+  fs.writeFileSync(featureConfig, JSON.stringify(featureOptions));
+  fs.writeFileSync(featureFile, "export const read = () => Array.fromAsync(items);");
+  for (const args of [configured, configured.concat("es2022", featureFile)]) {
+    execFileSync(process.execPath, args, cliOptions);
+    const flags = args.concat("--ignorePolyfillable=false");
     assert.throws(
       () => execFileSync(process.execPath, flags, cliOptions),
       (error) => `${error.stdout}${error.stderr}`.includes("ArrayFromAsync"),
     );
-  });
-  const polyfilled = `
-    if (!Object.groupBy) Object.groupBy = function () {};
-    Object.groupBy(items, key);
-  `;
-  fs.writeFileSync(guardsFile, polyfilled);
-  const polyfillFlags = [esCheckPath, ...configuredFlags, "--ignorePolyfillable=false"];
-  execFileSync(process.execPath, polyfillFlags, cliOptions);
+    execFileSync(process.execPath, flags.concat("--checkFeatures=false"), cliOptions);
+  }
+
+  fs.writeFileSync(
+    featureFile,
+    "if (!Object.groupBy) Object.groupBy = function () {}; Object.groupBy(items, key);",
+  );
+  const flags = configured.concat("es2022", featureFile, "--ignorePolyfillable=false");
+  execFileSync(process.execPath, flags, cliOptions);
   assert.throws(
-    () =>
-      execFileSync(process.execPath, [...polyfillFlags, "--checkForPolyfills=false"], cliOptions),
+    () => execFileSync(process.execPath, flags.concat("--checkForPolyfills=false"), cliOptions),
     (error) => `${error.stdout}${error.stderr}`.includes("ObjectGroupBy"),
   );
-  fs.writeFileSync(guardsConfig, JSON.stringify({ ...config, checkFeatures: false }));
-  fs.writeFileSync(guardsFile, 'Uint8Array.fromBase64("ungated");');
-  const explicit = [esCheckPath, "--config", guardsConfig, "--checkFeatures", "--checkGuards"];
-  assert.throws(
-    () => execFileSync(process.execPath, explicit, cliOptions),
-    (error) => `${error.stdout}${error.stderr}`.includes("Uint8ArrayFromBase64"),
-  );
 } finally {
-  fs.unlinkSync(guardsFile);
-  if (fs.existsSync(guardsConfig)) fs.unlinkSync(guardsConfig);
+  if (fs.existsSync(featureFile)) fs.unlinkSync(featureFile);
+  if (fs.existsSync(featureConfig)) fs.unlinkSync(featureConfig);
 }
 
 // Test 1: Check ES5 file passes

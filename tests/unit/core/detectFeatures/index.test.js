@@ -361,13 +361,10 @@ describe("detectFeatures / Basic functionality", () => {
       'function yes(x) { return true; } if (yes(typeof Reflect !== "undefined")) Reflect.get(a, b);',
     ],
   ].forEach(([feature, version, code]) => {
-    it(`reports the unsupported ${feature} read in every guard mode`, () => {
+    it(`reports the unsupported ${feature} read`, () => {
       const ast = parse(code);
-      const check = (options) =>
-        detectFeatures(code, version, "script", new Set(), { ast, ...options });
-      assert.throws(() => check(), { features: [feature] });
-      assert.throws(() => check({ checkGuards: false }), { features: [feature] });
-      assert.throws(() => check({ checkGuards: true }), { features: [feature] });
+      const check = () => detectFeatures(code, version, "script", new Set(), { ast });
+      assert.throws(check, { features: [feature] });
     });
   });
 
@@ -378,7 +375,6 @@ describe("detectFeatures / Basic functionality", () => {
     `;
 
     const { unsupportedFeatures } = detectFeatures(code, 13, "module", new Set(), {
-      checkGuards: true,
       ast: parse(code, "module"),
     });
 
