@@ -40,7 +40,7 @@ jobs:
           version: 2026.9.15
       - name: Lint
         if: matrix.node-version == '26.x'
-        run: pnpm run lint:ci
+        run: pnpm lint --format github
       - run: pnpm run report:coverage
       - run: pnpm run test:e2e
       - name: Test documentation site

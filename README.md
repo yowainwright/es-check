@@ -209,7 +209,9 @@ Here's a comprehensive list of all available options:
 | `--noCache`                   | Disable file caching (cache is enabled by default)                                                                          |
 | `-h, --help`                  | Display help for command                                                                                                    |
 
-With `--checkFeatures --checkGuards`, a `typeof` check can cover a method call in the matching branch or in a function selected exclusively by that check. A top-level function declaration in a classic script can be called from another script, so calls inside it need their own guard. ES Check also recognizes checks saved in variables and assumes their values still represent the original check. A saved `var` check covers only the truthy branch because a hoisted `var` can be read before its initializer runs.
+With `--checkFeatures --checkGuards`, a `typeof` check can cover a method call in the matching branch or in a function selected exclusively by that check. A top-level function declaration in a classic script can be called from another script, so calls inside it need their own guard.
+
+Prefer `const` for saved checks. If ES Check sees another assignment to the same `let` or `var` binding anywhere in the file, it ignores that saved check, even for earlier uses. A saved `var` check covers only the truthy branch because a hoisted `var` can be read before its initializer runs.
 
 A guard on any of the six Uint8Array base64 and hex methods covers the other five. This assumes the runtime provides the whole group. A partial polyfill can satisfy the check while leaving another method unavailable. [TC39 Uint8Array base64 proposal](https://github.com/tc39/proposal-arraybuffer-base64)
 
@@ -795,9 +797,13 @@ pnpm lint
 pnpm test
 ```
 
-`pnpm lint` runs Oxlint with legibility rules, src-lint for import boundaries,
-struct-lint for source declaration order, and fs-lint for file paths. Native tool
-versions are pinned in `mise.toml`. The pre-commit hook and CI run the same checks.
+`pnpm lint` runs Oxlint with legibility rules on `lib` and `site/src`,
+src-lint for import boundaries, struct-lint for source declaration order, and
+fs-lint for file paths. Native tool versions are pinned in `mise.toml`.
+
+Pre-commit and CI run `pnpm lint`. Warnings are advisory and errors block
+the check. GitHub Actions annotates the affected lines. Agent sessions run
+`pnpm lint:session`, which also fails on warnings.
 
 ### Contributing to ES Features
 

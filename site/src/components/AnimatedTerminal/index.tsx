@@ -33,8 +33,8 @@ export function AnimatedTerminal({
     }
 
     const observer = new IntersectionObserver((entries) => {
-      const isInView = entries[0]?.isIntersecting;
-      if (isInView && !hasStarted) {
+      const shouldStart = entries[0]?.isIntersecting && !hasStarted;
+      if (shouldStart) {
         setHasStarted(true);
       }
     }, INTERSECTION_OBSERVER_OPTIONS);
@@ -60,23 +60,23 @@ export function AnimatedTerminal({
   const moveToNextDemo = useCallback(() => {
     const isLastDemo = currentDemoIndex === demos.length - 1;
 
-    if (isLastDemo && loop) {
-      setCurrentDemoIndex(0);
-      resetAnimation();
-    } else if (isLastDemo && onComplete) {
-      onComplete();
-    } else if (!isLastDemo) {
-      setCurrentDemoIndex(currentDemoIndex + 1);
-      resetAnimation();
+    const finished = isLastDemo && !loop;
+    if (finished) {
+      onComplete?.();
+      return;
     }
+    const nextIndex = isLastDemo ? 0 : currentDemoIndex + 1;
+    setCurrentDemoIndex(nextIndex);
+    resetAnimation();
   }, [currentDemoIndex, demos.length, loop, resetAnimation, onComplete]);
 
   const moveToNextLine = useCallback(() => {
     const isLastLine = currentLineIndex === currentDemo.lines.length - 1;
 
-    if (currentLine && !processedLinesRef.current.has(currentLineIndex)) {
+    const isNewLine = currentLine && !processedLinesRef.current.has(currentLineIndex);
+    if (isNewLine) {
       processedLinesRef.current.add(currentLineIndex);
-      setVisibleLines((prev) => [...prev, currentLine]);
+      setVisibleLines((prev) => prev.concat(currentLine));
     }
 
     if (isLastLine) {
@@ -100,7 +100,8 @@ export function AnimatedTerminal({
   );
 
   useEffect(() => {
-    if (isComplete && isTyping) {
+    const lineFinished = isComplete && isTyping;
+    if (lineFinished) {
       setIsTyping(false);
       moveToNextLine();
     }

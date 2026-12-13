@@ -11,6 +11,17 @@ interface PaginationLinks {
   next: SidebarItem | undefined;
 }
 
+export function Pagination({ currentPath }: PaginationProps) {
+  const { prev, next } = getPaginationLinks(currentPath);
+
+  return (
+    <div className="flex gap-7">
+      {prev && <PaginationButton direction="prev" item={prev} />}
+      {next && <PaginationButton direction="next" item={next} />}
+    </div>
+  );
+}
+
 function getPaginationLinks(currentPath: string): PaginationLinks {
   let currentSectionIndex: number | undefined;
   let currentItemIndex: number | undefined;
@@ -23,9 +34,9 @@ function getPaginationLinks(currentPath: string): PaginationLinks {
     }
   });
 
-  if (currentSectionIndex === undefined || currentItemIndex === undefined) {
-    return { prev: undefined, next: undefined };
-  }
+  const emptyLinks = { prev: undefined, next: undefined };
+  if (currentSectionIndex === undefined) return emptyLinks;
+  if (currentItemIndex === undefined) return emptyLinks;
 
   const currentSection = SIDEBAR[currentSectionIndex];
   let prev: SidebarItem | undefined;
@@ -45,17 +56,6 @@ function getPaginationLinks(currentPath: string): PaginationLinks {
   }
 
   return { prev, next };
-}
-
-export function Pagination({ currentPath }: PaginationProps) {
-  const { prev, next } = getPaginationLinks(currentPath);
-
-  return (
-    <div className="flex gap-7">
-      {prev && <PaginationButton direction="prev" item={prev} />}
-      {next && <PaginationButton direction="next" item={next} />}
-    </div>
-  );
 }
 
 function PaginationButton({ direction, item }: { direction: "prev" | "next"; item: SidebarItem }) {

@@ -8,6 +8,8 @@ import {
   RAINBOW_KEYFRAMES,
 } from "./constants";
 
+const badgeStyle = Object.assign({ backgroundImage: RAINBOW_GRADIENT }, RAINBOW_ANIMATION);
+
 export function NewBadge({ className = "" }: NewBadgeProps) {
   useEffect(() => {
     const styleId = "rainbow-keyframes";
@@ -24,13 +26,7 @@ export function NewBadge({ className = "" }: NewBadgeProps) {
       className={`badge badge-outline badge-xs md:badge-lg p-2 border-dashed border-base-content/40 ${className}`}
       href={BADGE_HREF}
     >
-      <span
-        className="font-semibold bg-clip-text text-transparent"
-        style={{
-          backgroundImage: RAINBOW_GRADIENT,
-          ...RAINBOW_ANIMATION,
-        }}
-      >
+      <span className="font-semibold bg-clip-text text-transparent" style={badgeStyle}>
         {BADGE_TEXT}
       </span>
     </a>

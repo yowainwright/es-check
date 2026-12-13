@@ -34,6 +34,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      - name: Install structure linters
+        uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          version: 2026.9.15
+
+      - name: Lint
+        run: pnpm lint --format github
+
       - name: Build site
         run: pnpm build && cp dist/index.html dist/404.html
         working-directory: ./site

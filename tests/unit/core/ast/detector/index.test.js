@@ -597,6 +597,33 @@ describe("detectFeaturesFromAST()", () => {
   [
     ["inline method check", `if (${probe}) ${call}`, false],
     ["saved check", `const ok = ${probe}; if (ok) ${call}`, false],
+    ["reassigned check", `let ok = ${probe}; ok = true; if (ok) ${call}`, true],
+    ["conditional write", `let ok=${probe}; if(flag) ok ||= true; if(ok) ${call}`, true],
+    ["updated check", `let ok=${probe}; ok++; if(ok) ${call}`, true],
+    ["destructured check", `let ok=${probe}; ({ok}=flags); if(ok) ${call}`, true],
+    ["iteration write", `let ok=${probe}; for(ok of flags) if(ok) ${call}`, true],
+    ["iteration var", `var ok=${probe}; for(var ok in flags) if(ok) ${call}`, true],
+    ["duplicate var", `var ok=true; if(ok) ${call}; var ok=${probe}`, true],
+    ["parameter before var", `function f(ok){if(ok) ${call}; var ok=${probe}} f(true)`, true],
+    [
+      "hoisted function before var",
+      `function f(){if(ok) ${call}; function ok(){} var ok=${probe}} f()`,
+      true,
+    ],
+    ["loop back edge", `let ok=${probe}; while(flag){if(ok) ${call}; ok=true}`, true],
+    [
+      "captured write",
+      `let ok=${probe}; enable(); if(ok) ${call}; function enable(){ok=true}`,
+      true,
+    ],
+    ["shadowed write", `let ok=${probe}; function f(ok){ok=true} if(ok) ${call}`, false],
+    ["module block function", `var ok=${probe}; if(flag){function ok(){}} if(ok) ${call}`, false],
+    ["copied stale check", `let ok=${probe}; ok=true; const copy=ok; if(copy) ${call}`, true],
+    [
+      "reassigned selection",
+      `${declaration} var ok=${probe}; ok=true; ok ? decode : fallback`,
+      true,
+    ],
     [
       "check copied from a loop initializer",
       `for (var native=${probe}; false;) {} const ok=native; if(ok) ${call}`,
@@ -693,6 +720,20 @@ describe("detectFeaturesFromAST()", () => {
     );
   });
 
+  it("preserves an independent guard when a closure reads a reassigned check", () => {
+    const ast = parse(`
+      let ok = ${probe};
+      const read = () => ok ? ${call} : null;
+      ok = true;
+      read();
+      const safe = typeof Array.fromAsync === "function";
+      if (safe) Array.fromAsync(items);
+    `);
+    const result = detectWithGuards(ast);
+    assert.strictEqual(result.Uint8ArrayFromBase64, true);
+    assert.strictEqual(result.ArrayFromAsync, false);
+  });
+
   it("reports a script-global function called through a global object alias", () => {
     const code = `${declaration} const root=globalThis; if (${probe}) decode(text); root.decode(text);`;
     const ast = acorn.parse(code, { ecmaVersion: 2025, sourceType: "script" });
@@ -716,7 +757,30 @@ describe("detectFeaturesFromAST()", () => {
       assert.strictEqual(detectWithGuards(ast).Uint8ArrayFromBase64, reported);
     });
   });
+  const replaced = `var ok=${probe}; if(flag){function ok(){}} if(ok) ${call}`;
   [
+    ["a block function replacing a script var", replaced, true],
+    ["a block function replacing a local var", `function run(){${replaced}} run()`, true],
+    ["a strict script var", `"use strict"; ${replaced}`, false],
+    ["a shadowed script let", `let ok=${probe}; if(flag){function ok(){}} if(ok) ${call}`, false],
+    ["an intervening let", `var ok=${probe}; {let ok; {function ok(){}}} if(ok) ${call}`, false],
+    [
+      "a simple catch binding",
+      `var ok=${probe}; try{throw 1}catch(ok){{function ok(){}}} if(ok) ${call}`,
+      true,
+    ],
+    [
+      "a nested function scope",
+      `var ok=${probe}; function f(){{function ok(){}}} f(); if(ok) ${call}`,
+      false,
+    ],
+    ["an async block function", `var ok=${probe}; {async function ok(){}} if(ok) ${call}`, false],
+    ["a generator block function", `var ok=${probe}; {function* ok(){}} if(ok) ${call}`, false],
+    [
+      "a switch function replacing a var",
+      `var ok=${probe}; switch(x){case 1: function ok(){}} if(ok) ${call}`,
+      true,
+    ],
     ["an unguarded call outside a script block", `${block} decode(text)`, true],
     ["a block function called through the global object", `${block} globalThis.decode(text)`, true],
     ["a block function inside another function", `function run(){${block} decode(text)}`, true],
@@ -793,7 +857,7 @@ describe("detectFeaturesFromAST()", () => {
     const receivers = new Map();
     const result = detectFeaturesFromAST(parse(source), source, receivers, { checkGuards: true });
     assert.strictEqual(result.ArrayFindLast, true);
-    assert.deepStrictEqual([...receivers.get("ArrayFindLast")], [null]);
+    assert.deepStrictEqual(Array.from(receivers.get("ArrayFindLast")), [null]);
   });
 
   it("preserves unrelated features behind a codec guard", () => {
@@ -1284,7 +1348,7 @@ describe("detectFeaturesFromAST()", () => {
 });
 
 describe("detectInstalledPropertiesFromAST()", () => {
-  const installed = (code) => [...detectInstalledPropertiesFromAST(parse(code))];
+  const installed = (code) => Array.from(detectInstalledPropertiesFromAST(parse(code)));
 
   it("should record properties installed with Object.defineProperty", () => {
     const code = 'Array.prototype.at||Object.defineProperty(Array.prototype,"at",{value(){}});';

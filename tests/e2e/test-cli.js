@@ -61,6 +61,40 @@ try {
       `${error.stdout}${error.stderr}`.includes("Uint8ArrayFromBase64"),
     );
   });
+  const moduleConfig = {
+    ...config,
+    module: true,
+    checkGuards: true,
+    checkForPolyfills: true,
+    ignorePolyfillable: "core-js",
+  };
+  fs.writeFileSync(guardsConfig, JSON.stringify(moduleConfig));
+  const moduleSource = `
+    function decode(text) { return Uint8Array.fromBase64(text); }
+    export const read = typeof Uint8Array.fromBase64 === "function" ? decode : fallback;
+    Array.fromAsync(items);
+  `;
+  fs.writeFileSync(guardsFile, moduleSource);
+  execFileSync(process.execPath, [esCheckPath, ...configuredFlags], cliOptions);
+  [configuredFlags, ["--config", guardsConfig]].forEach((args) => {
+    const flags = [esCheckPath, ...args, "--ignorePolyfillable=false"];
+    assert.throws(
+      () => execFileSync(process.execPath, flags, cliOptions),
+      (error) => `${error.stdout}${error.stderr}`.includes("ArrayFromAsync"),
+    );
+  });
+  const polyfilled = `
+    if (!Object.groupBy) Object.groupBy = function () {};
+    Object.groupBy(items, key);
+  `;
+  fs.writeFileSync(guardsFile, polyfilled);
+  const polyfillFlags = [esCheckPath, ...configuredFlags, "--ignorePolyfillable=false"];
+  execFileSync(process.execPath, polyfillFlags, cliOptions);
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, [...polyfillFlags, "--checkForPolyfills=false"], cliOptions),
+    (error) => `${error.stdout}${error.stderr}`.includes("ObjectGroupBy"),
+  );
   fs.writeFileSync(guardsConfig, JSON.stringify({ ...config, checkFeatures: false }));
   fs.writeFileSync(guardsFile, 'Uint8Array.fromBase64("ungated");');
   const explicit = [esCheckPath, "--config", guardsConfig, "--checkFeatures", "--checkGuards"];
