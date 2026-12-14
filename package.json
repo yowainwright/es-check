@@ -99,19 +99,19 @@
     "site:install": "pnpm --filter es-check-docs install"
   },
   "dependencies": {
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "browserslist": "4.29.6",
     "fast-glob": "^3.3.3"
   },
   "devDependencies": {
-    "@mdn/browser-compat-data": "^8.1.11",
-    "codependence": "1.1.1",
+    "@mdn/browser-compat-data": "^8.1.13",
+    "codependence": "1.2.0",
     "core-js-compat": "^3.51.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "oxlint-plugin-legibility": "0.0.5",
-    "pastoralist": "1.14.2",
-    "release-it": "21.1.3"
+    "pastoralist": "1.16.0",
+    "release-it": "21.2.0"
   },
   "devEngines": {
     "packageManager": [
@@ -245,5 +245,7 @@
       }
     }
   },
-  "website": "https://jeffry.in/es-check"
+  "website": "https://jeffry.in/es-check",
+  "peerDependencies": {},
+  "optionalDependencies": {}
 }
