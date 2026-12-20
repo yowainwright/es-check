@@ -752,6 +752,13 @@ describe("detectFeaturesFromAST()", () => {
       'if (typeof Uint8Array.fromBase64 === "undefined") { shim(); } else { new Uint8Array(b).setFromHex(x); }',
       "Uint8ArraySetFromHex",
     ],
+    [
+      'if (typeof Set.prototype.union === "function") new Set(a).intersection(b);',
+      "SetIntersection",
+    ],
+    ['if (typeof Array.prototype.toSorted === "function") [1].toReversed();', "ArrayToReversed"],
+    ['typeof Object.groupBy === "function" ? Map.groupBy(items, f) : 0;', "MapGroupBy"],
+    ['if (typeof Iterator.prototype.map === "function") Iterator.from(x);', "IteratorFrom"],
   ].forEach(([code, feature]) => {
     it(`should not detect proposal siblings behind member typeof guards: ${code}`, () => {
       const result = detectFeaturesFromAST(parse(code));

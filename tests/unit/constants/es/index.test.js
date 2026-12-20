@@ -7,7 +7,11 @@ const {
   VERSION_ORDER,
   LATEST_PARSER_VERSION,
   ES_GLOBAL_MIN_VERSION,
+  ES_FEATURES,
+  FEATURE_BUILTIN,
+  GUARD_SIBLING_GROUPS,
 } = require("../../../../lib/constants/es");
+const { FEATURE_BROWSER_SUPPORT } = require("../../../../lib/constants");
 
 test("ECMA_VERSION_MAP resolves numeric and named versions", () => {
   assert.equal(ECMA_VERSION_MAP[3], "es5");
@@ -53,4 +57,28 @@ test("global availability follows the maintained ES data", () => {
   assert.equal(ES_GLOBAL_MIN_VERSION.Proxy, 6);
   assert.equal(ES_GLOBAL_MIN_VERSION.AggregateError, 12);
   assert.equal(ES_GLOBAL_MIN_VERSION.Iterator, 16);
+});
+
+test("GUARD_SIBLING_GROUPS lists guardable features from a TC39 proposal", () => {
+  GUARD_SIBLING_GROUPS.forEach(({ source, features }) => {
+    assert.match(source, /^https:\/\/github\.com\/tc39\/proposal-/);
+    features.forEach((name) => {
+      const astInfo = ES_FEATURES[name]?.astInfo;
+      assert.ok(astInfo?.property, name);
+      assert.ok(astInfo.object || FEATURE_BUILTIN.test(name), name);
+    });
+  });
+});
+
+test("GUARD_SIBLING_GROUPS lists each feature once", () => {
+  const names = GUARD_SIBLING_GROUPS.flatMap(({ features }) => features);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("GUARD_SIBLING_GROUPS features share browser support", () => {
+  GUARD_SIBLING_GROUPS.forEach(({ source, features }) => {
+    const [first, ...rest] = features.map((name) => FEATURE_BROWSER_SUPPORT[name]);
+    assert.ok(first, source);
+    rest.forEach((support) => assert.deepEqual(support, first, source));
+  });
 });
