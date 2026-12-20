@@ -499,6 +499,24 @@ describe("cli/utils.js: configuration", () => {
     assert.strictEqual(result.cache, false);
   });
 
+  it("buildConfig() should enable sibling guards by default", () => {
+    const result = buildConfig("es5", [], {}, {});
+
+    assert.strictEqual(result.siblingGuards, true);
+  });
+
+  it("buildConfig() should handle noSiblingGuards option", () => {
+    const result = buildConfig("es5", [], { noSiblingGuards: true }, { siblingGuards: true });
+
+    assert.strictEqual(result.siblingGuards, false);
+  });
+
+  it("buildConfig() should read siblingGuards from config", () => {
+    const result = buildConfig("es5", [], {}, { siblingGuards: false });
+
+    assert.strictEqual(result.siblingGuards, false);
+  });
+
   it("buildConfig() should filter empty strings from files", () => {
     const baseConfig = {};
     const options = { files: "file1.js,,file2.js," };

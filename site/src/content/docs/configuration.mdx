@@ -34,6 +34,7 @@ All command-line options can be specified in the configuration file:
 | `checkFeatures`      | Boolean        | Check ES features and, with `checkBrowser`, support in target browsers               |
 | `checkForPolyfills`  | Boolean        | Consider polyfills when checking                                                     |
 | `ignorePolyfillable` | Boolean/String | Ignore polyfillable features; set to library name (e.g., `"core-js"`) to limit scope |
+| `siblingGuards`      | Boolean        | A `typeof` guard also covers other methods from the same proposal (default: true)    |
 | `ignore`             | Array          | Features to ignore                                                                   |
 | `ignoreFile`         | String         | Path to JSON file with features to ignore                                            |
 | `allowList`          | Array          | Features to allow                                                                    |

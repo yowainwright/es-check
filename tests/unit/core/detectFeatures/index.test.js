@@ -592,6 +592,24 @@ describe("detectFeatures / Basic functionality", () => {
       (error) => error.features.includes("Reflect"),
     );
   });
+
+  it("should apply typeof guards to proposal siblings by default", () => {
+    const code = 'if (typeof Uint8Array.fromBase64 === "function") new Uint8Array(b).toBase64();';
+
+    const { foundFeatures } = detectFeatures(code, 6, "script", new Set(), { ast: parse(code) });
+
+    assert.strictEqual(foundFeatures.Uint8ArrayToBase64, false);
+  });
+
+  it("should report proposal siblings when siblingGuards is false", () => {
+    const code = 'if (typeof Uint8Array.fromBase64 === "function") new Uint8Array(b).toBase64();';
+    const options = { ast: parse(code), siblingGuards: false };
+
+    assert.throws(
+      () => detectFeatures(code, 6, "script", new Set(), options),
+      (error) => error.features.includes("Uint8ArrayToBase64"),
+    );
+  });
 });
 
 describe("detectFeatures / detectPolyfills", () => {

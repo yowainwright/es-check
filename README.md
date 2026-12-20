@@ -196,6 +196,7 @@ Here's a comprehensive list of all available options:
 | `--checkFeatures`             | Check ES features; with `--checkBrowser`, also check support in target browsers (default: false)                            |
 | `--checkForPolyfills`         | Consider polyfills when checking features (only works with --checkFeatures) (default: false)                                |
 | `--ignorePolyfillable [lib]`  | Ignore polyfillable features; optionally specify library (e.g., `core-js`) to limit scope                                   |
+| `--noSiblingGuards`           | Make a `typeof` guard cover only the tested method, not its proposal siblings (only works with --checkFeatures)             |
 | `--ignore <features>`         | Comma-separated list of features to ignore, e.g., "ErrorCause,TopLevelAwait"                                                |
 | `--ignoreFile <path>`         | Path to JSON file containing features to ignore                                                                             |
 | `--allowList <features>`      | Comma-separated list of features to allow even in lower ES versions, e.g., "const,let"                                      |
@@ -402,6 +403,7 @@ Here's an example of what an `.escheckrc` file will look like:
 | `checkFeatures`      | Boolean         | Check ES features and, with `checkBrowser`, support in target browsers               |
 | `checkForPolyfills`  | Boolean         | Whether to consider polyfills when checking features                                 |
 | `ignorePolyfillable` | Boolean/String  | Ignore polyfillable features; set to library name (e.g., `"core-js"`) to limit scope |
+| `siblingGuards`      | Boolean         | Whether a `typeof` guard also covers its proposal siblings (default: true)           |
 | `ignore`             | Array           | Features to ignore when checking                                                     |
 | `allowList`          | Array           | Features to allow even in lower ES versions                                          |
 | `checkBrowser`       | Boolean         | Select an ES target from Browserslist; use with `checkFeatures` for browser checks   |

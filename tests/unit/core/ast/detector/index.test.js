@@ -724,12 +724,58 @@ describe("detectFeaturesFromAST()", () => {
       'function read(x){return Uint8Array.fromBase64(x)} if(typeof Uint8Array.fromBase64 === "function") read(x);',
       "Uint8ArrayFromBase64",
     ],
+  ].forEach(([code, feature]) => {
+    it(`should detect features outside member typeof guards: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], true);
+    });
+  });
+
+  [
     [
       'if (typeof Uint8Array.fromBase64 === "function") Uint8Array.fromHex(x);',
       "Uint8ArrayFromHex",
     ],
+    [
+      'if (typeof Uint8Array.fromBase64 === "function") new Uint8Array(b).toBase64();',
+      "Uint8ArrayToBase64",
+    ],
+    [
+      'typeof Uint8Array.fromBase64 === "function" ? new Uint8Array(b).toHex() : 0;',
+      "Uint8ArrayToHex",
+    ],
+    [
+      'typeof Uint8Array.prototype.toBase64 === "function" && Uint8Array.fromBase64(x);',
+      "Uint8ArrayFromBase64",
+    ],
+    [
+      'if (typeof Uint8Array.fromBase64 === "undefined") { shim(); } else { new Uint8Array(b).setFromHex(x); }',
+      "Uint8ArraySetFromHex",
+    ],
   ].forEach(([code, feature]) => {
-    it(`should detect features outside member typeof guards: ${code}`, () => {
+    it(`should not detect proposal siblings behind member typeof guards: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code));
+      assert.strictEqual(result[feature], false);
+    });
+
+    it(`should detect proposal siblings when sibling guards are disabled: ${code}`, () => {
+      const result = detectFeaturesFromAST(parse(code), code, undefined, { siblingGuards: false });
+      assert.strictEqual(result[feature], true);
+    });
+  });
+
+  [
+    [
+      'if (typeof Uint8Array.fromBase64 === "function") {} new Uint8Array(b).toBase64();',
+      "Uint8ArrayToBase64",
+    ],
+    [
+      'if (typeof Uint8Array.fromBase64 === "undefined") new Uint8Array(b).toBase64();',
+      "Uint8ArrayToBase64",
+    ],
+    ['if (typeof Uint8Array.fromBase64 === "function") [1].toSorted();', "ArrayToSorted"],
+  ].forEach(([code, feature]) => {
+    it(`should detect proposal siblings outside member typeof guards: ${code}`, () => {
       const result = detectFeaturesFromAST(parse(code));
       assert.strictEqual(result[feature], true);
     });

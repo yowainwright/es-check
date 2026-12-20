@@ -132,6 +132,7 @@ const config = {
   checkFeatures: true, // Check ES features and browser support when checkBrowser is enabled
   checkBrowser: false, // Use Browserslist targets; combine with checkFeatures for browser checks
   checkForPolyfills: false, // Consider polyfills when checking
+  siblingGuards: true, // Let a typeof guard cover other methods from the same proposal
   not: ["**/vendor/*.js"], // Files/folders to exclude
   looseGlobMatching: false, // Don't fail if no files found
   ignore: "ErrorCause,TopLevelAwait", // Features to ignore
