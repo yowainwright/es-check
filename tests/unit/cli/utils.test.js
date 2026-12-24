@@ -57,6 +57,13 @@ describe("cli/utils.js", () => {
     assert.strictEqual(result.size, 0);
   });
 
+  it("parseIgnoreList() combines configuration arrays and comma-separated flags", () => {
+    const ignore = [" ObjectGroupBy ", "MapGroupBy"];
+    const allowList = "PromiseWithResolvers, MapGroupBy";
+    const features = parseIgnoreList({ ignore, allowList });
+    assert.deepStrictEqual([...features], ["ObjectGroupBy", "MapGroupBy", "PromiseWithResolvers"]);
+  });
+
   it("parseIgnoreList() should parse ignore option with single feature", () => {
     const result = parseIgnoreList({ ignore: "ArrowFunctions" });
 
@@ -387,6 +394,21 @@ describe("cli/utils.js", () => {
 });
 
 describe("cli/utils.js: configuration", () => {
+  it("buildConfig() retains the browser check when adding a Node target", () => {
+    const base = { checkBrowser: true, browserslistQuery: "chrome 120" };
+    const result = buildConfig(undefined, ["bundle.js"], { checkNode: "22" }, base);
+    assert.strictEqual(result.checkNode, "22");
+    assert.strictEqual(result.checkBrowser, true);
+    assert.strictEqual(result.browserslistQuery, base.browserslistQuery);
+  });
+
+  it("parseArgs() consumes the Node version and leaves the glob positional", () => {
+    const args = ["node", "es-check", "--checkNode", "22", "./dist/**/*.js"];
+    const { options, positional } = parseArgs(args);
+    assert.strictEqual(options.checkNode, "22");
+    assert.deepStrictEqual(positional, ["./dist/**/*.js"]);
+  });
+
   it("buildConfig() should build config with ecmaVersion", () => {
     const baseConfig = {};
     const options = {};

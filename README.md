@@ -160,6 +160,7 @@ Run ES Check via CLI, npm scripts, CI tools, or programmatically in Node apps.
 # USAGE
 
 es-check <ecmaVersion> [files...]
+es-check --checkNode <node-version> [files...]
 
 ```
 
@@ -200,6 +201,7 @@ Here's a comprehensive list of all available options:
 | `--ignoreFile <path>`         | Path to JSON file containing features to ignore                                                                             |
 | `--allowList <features>`      | Comma-separated list of features to allow even in lower ES versions, e.g., "const,let"                                      |
 | `--checkBrowser`              | Select an ES target from Browserslist; add `--checkFeatures` for per-browser feature checks (default: false)                |
+| `--checkNode <node-version>`  | Check JavaScript syntax and built-ins against a Node.js release                                                             |
 | `--browserslistQuery <query>` | Custom browserslist query (e.g., "last 2 versions")                                                                         |
 | `--browserslistPath <path>`   | Path to custom browserslist configuration (default: uses standard browserslist config resolution)                           |
 | `--browserslistEnv <env>`     | Browserslist environment to use (default: production)                                                                       |
@@ -269,6 +271,33 @@ es-check es2022 './dist/**/*.js' --checkFeatures --checkForPolyfills
 ```sh
 es-check --config=./configs/production.escheckrc.json
 ```
+
+### Check a Node.js version
+
+```sh
+es-check --checkNode 22 './dist/**/*.js'
+```
+
+To check whether a Node.js 26 bundle still supports Node.js 18, run both checks on the same files.
+
+```sh
+es-check --checkNode 26 './dist/**/*.js'
+es-check --checkNode 18 './dist/**/*.js'
+```
+
+A bundle that calls `Promise.withResolvers()` passes that check on Node.js 26 and fails on
+Node.js 18. The error names the file, the feature (`PromiseWithResolvers`), and the required
+release (`22.0.0`). Add `--module` for ES modules.
+
+[Browserslist](https://github.com/browserslist/browserslist#full-list) resolves `22` to the
+latest 22.x release it knows. Use `22.0.0` to check that exact version. For a full version,
+ES Check validates the major and minor release line and compares the patch number as supplied.
+`--checkNode` automatically checks detected syntax and built-ins against
+[MDN compatibility data](https://github.com/mdn/browser-compat-data). It exits with code 1
+if a detected feature lacks support or has no Node.js data. Ignore and polyfill options apply.
+The check does not run the bundle, inspect Node-specific APIs, or check dependency requirements.
+
+### Browserslist examples
 
 **Using a custom browserslist query:**
 
@@ -405,6 +434,7 @@ Here's an example of what an `.escheckrc` file will look like:
 | `ignore`             | Array           | Features to ignore when checking                                                     |
 | `allowList`          | Array           | Features to allow even in lower ES versions                                          |
 | `checkBrowser`       | Boolean         | Select an ES target from Browserslist; use with `checkFeatures` for browser checks   |
+| `checkNode`          | String/Number   | Node.js target, e.g. `22` or `"20.10.0"`                                             |
 | `browserslistQuery`  | String          | Custom browserslist query to use                                                     |
 | `browserslistPath`   | String          | Path to custom browserslist configuration                                            |
 | `browserslistEnv`    | String          | Browserslist environment to use                                                      |

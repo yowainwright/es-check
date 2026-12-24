@@ -34,6 +34,33 @@ function createSilentLogger() {
 }
 
 describe("detectFeatures / Basic functionality", () => {
+  it("checks Node syntax and built-ins after applying ignores and polyfills", () => {
+    const code =
+      "Object.groupBy = function () {}; Object.groupBy(items, key); Promise.withResolvers(); x?.y;";
+    const ast = parse(code);
+    const nodeTarget = { name: "nodejs", version: "12.0.0" };
+    const options = { ast, nodeTarget, checkForPolyfills: true };
+    const ignore = new Set(["PromiseWithResolvers"]);
+    assert.throws(
+      () => detectFeatures(code, null, "script", ignore, options),
+      (error) => {
+        assert.deepStrictEqual(error.features, ["OptionalChaining"]);
+        assert.match(error.message, /requires 14\.0\.0/);
+        return true;
+      },
+    );
+  });
+
+  it("reports missing Node data instead of assuming compatibility", () => {
+    const code = "[1].group(key);";
+    const ast = parse(code);
+    const nodeTarget = { name: "nodejs", version: "22.0.0" };
+    assert.throws(
+      () => detectFeatures(code, null, "script", new Set(), { ast, nodeTarget }),
+      /ArrayPrototypeGroup.*unknown support/,
+    );
+  });
+
   it("should throw when AST is not provided", () => {
     const code = "const x = 1;";
 
@@ -1184,6 +1211,10 @@ describe("AST-based feature detection", () => {
     ["ObjectSpread", 9, "var copy = [...source];", false],
     ["AsyncIteration", 9, "async function f(xs) { for await (var x of xs) {} }", true],
     ["AsyncIteration", 9, "async function f(xs) { for (var x of xs) {} }", false],
+    ["NumericSeparators", 12, "1_000;", true],
+    ["NumericSeparators", 12, "0xFF_FFn;", true],
+    ["NumericSeparators", 12, "1000; 1000n;", false],
+    ["NumericSeparators", 12, '"1_000"; /1_000/;', false],
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/v;", true],
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/u;", false],
     ["RegExpUnicodeSetFlag", 15, '"/[a-z]/v";', false],

@@ -17,6 +17,80 @@ function cleanupTestDir() {
 }
 
 describe("Node API Tests", () => {
+  test("checkNode checks every file against the requested release without an ES target", () => {
+    const files = ["tests/fixtures/es2020.js", "tests/fixtures/es15.js"];
+    const accepted = runChecks([{ checkNode: 22, files }]);
+    assert.deepStrictEqual(accepted, { success: true, errors: [] });
+    const rejected = runChecks([{ checkNode: "20.10.0", files, batchSize: 1 }]);
+    assert.strictEqual(rejected.success, false);
+    assert.strictEqual(rejected.errors.length, 1);
+    const [failure] = rejected.errors;
+    assert.strictEqual(failure.file, files[1]);
+    assert.deepStrictEqual(failure.err.browserDetails.PromiseWithResolvers, [
+      { name: "nodejs", version: "20.10.0", requiredVersion: "22.0.0" },
+    ]);
+    assert.doesNotMatch(failure.err.message, /ES5|ES version|browsers/);
+  });
+
+  test("checkNode accepts backports and rejects releases with a gap in support", () => {
+    const file = path.join(testDir, "node-import.mjs");
+    fs.writeFileSync(file, 'import data from "x" with {type:"json"};');
+    const check = (checkNode) => runChecks([{ checkNode, module: true, files: [file] }]);
+    assert.strictEqual(check("18.20.0").success, true);
+    assert.strictEqual(check("20.10.0").success, true);
+    for (const version of ["19", "20.9.0"]) {
+      const result = check(version);
+      assert.strictEqual(result.success, false);
+      assert.deepStrictEqual(result.errors[0].err.features, ["ImportAttributes"]);
+      assert.match(result.errors[0].err.message, /requires 20\.10\.0/);
+    }
+  });
+
+  test("checkNode applies ignore, allowList and polyfill options", () => {
+    const files = ["tests/fixtures/es15.js"];
+    const ignore = ["PromiseWithResolvers"];
+    const allowList = ["ObjectGroupBy", "MapGroupBy"];
+    assert.strictEqual(runChecks([{ checkNode: 20, files, ignore, allowList }]).success, true);
+    const result = runChecks([{ checkNode: 20, files, ignorePolyfillable: "core-js" }]);
+    assert.strictEqual(result.success, true);
+  });
+
+  test("checkNode keeps explicit ES and browser checks active", () => {
+    const files = ["tests/fixtures/es15.js"];
+    const config = { files, checkNode: 22, checkFeatures: true };
+    const browser = Object.assign({}, config, {
+      checkBrowser: true,
+      browserslistQuery: "chrome 118",
+    });
+    const es = Object.assign({}, config, { ecmaVersion: "es2023" });
+    for (const check of [browser, es]) {
+      const result = runChecks([check]);
+      assert.strictEqual(result.success, false);
+      assert.ok(result.errors[0].err.features.includes("PromiseWithResolvers"));
+    }
+    assert.strictEqual(runChecks([{ files, ecmaVersion: "es5", checkNode: 22 }]).success, false);
+  });
+
+  test("checkNode rejects invalid targets instead of falling back to ES5", () => {
+    const files = ["tests/fixtures/es5.js"];
+    for (const checkNode of [
+      true,
+      false,
+      null,
+      [],
+      {},
+      22.1,
+      "",
+      "22.x",
+      "999",
+      "22, chrome 120",
+    ]) {
+      const result = runChecks([{ files, checkNode }]);
+      assert.strictEqual(result.success, false);
+      assert.match(result.errors[0].err.message, /checkNode/);
+    }
+  });
+
   [
     ["JSON.parse(text, (k, v, context, raw = context.source) => raw);", "JSONParseSource"],
     ["JSON.parse(text, (k, v, context) => context.source);", "JSONParseSource"],

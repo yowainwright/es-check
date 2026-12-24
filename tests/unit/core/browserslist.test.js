@@ -3,10 +3,30 @@ const assert = require("node:assert");
 const {
   getESVersionFromBrowserslist,
   getESVersionForBrowser,
+  getNodeTarget,
   getTargetBrowsers,
 } = require("../../../lib/core/browserslist");
 const fs = require("fs");
 const path = require("path");
+
+describe("Node.js targets", () => {
+  it("uses the Browserslist release for a partial version", () => {
+    for (const version of [22, "20.10"]) {
+      const [target] = getTargetBrowsers({ browserslistQuery: `node ${version}` });
+      assert.strictEqual(target.name, "nodejs");
+      assert.deepStrictEqual(getNodeTarget(version), target);
+    }
+  });
+
+  it("preserves explicit patch versions on known release lines", () => {
+    assert.deepStrictEqual(getNodeTarget("18.20.8"), {
+      name: "nodejs",
+      version: "18.20.8",
+      browserslistName: "node",
+    });
+    assert.strictEqual(getNodeTarget("18.999.0"), null);
+  });
+});
 
 before(() => {
   fs.writeFileSync(

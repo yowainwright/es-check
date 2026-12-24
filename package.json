@@ -113,6 +113,8 @@
     "pastoralist": "1.16.0",
     "release-it": "21.2.0"
   },
+  "peerDependencies": {},
+  "optionalDependencies": {},
   "devEngines": {
     "packageManager": [
       {
@@ -245,7 +247,5 @@
       }
     }
   },
-  "website": "https://jeffry.in/es-check",
-  "peerDependencies": {},
-  "optionalDependencies": {}
+  "website": "https://jeffry.in/es-check"
 }

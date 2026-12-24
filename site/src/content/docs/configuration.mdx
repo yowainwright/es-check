@@ -38,8 +38,22 @@ All command-line options can be specified in the configuration file:
 | `ignoreFile`         | String         | Path to JSON file with features to ignore                                            |
 | `allowList`          | Array          | Features to allow                                                                    |
 | `checkBrowser`       | Boolean        | Select an ES target from Browserslist; use with `checkFeatures` for browser checks   |
+| `checkNode`          | String/Number  | Node.js target, e.g. `22` or `"20.10.0"`                                             |
 | `browserslistQuery`  | String         | Custom browserslist query                                                            |
 | `browserslistPath`   | String         | Custom path to browserslist config file                                              |
+
+## Node.js targets
+
+To check the same bundle against Node.js 26 and Node.js 18, set `checkNode` in each configuration.
+
+```json
+[
+  { "checkNode": 26, "files": ["dist/**/*.js"] },
+  { "checkNode": 18, "files": ["dist/**/*.js"] }
+]
+```
+
+Use a string for a specific release, such as `"20.10.0"`.
 
 ## Browser Feature Checks
 
