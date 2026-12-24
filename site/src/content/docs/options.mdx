@@ -126,6 +126,27 @@ Allow specific features even in lower ES versions
 es-check es5 './dist/**/*.js' --checkFeatures --allowList="const,let"
 ```
 
+### `--checkNode <node-version>`
+
+Check the JavaScript syntax and built-ins in a bundle against one Node.js release.
+
+```bash copy
+es-check --checkNode 22 './dist/**/*.js'
+```
+
+[Browserslist](https://github.com/browserslist/browserslist#full-list) selects the latest
+known release matching a major or minor version. Use `22.0.0` for the first release of Node.js 22.
+ES Check accepts an explicit patch number for a known release line, even when Browserslist omits
+that patch.
+Add `--module` for ES modules.
+
+The check runs automatically without `--checkFeatures` and respects ignore and polyfill options.
+It exits with code 1 if a detected feature is unsupported or lacks Node.js compatibility data.
+For example, `Promise.withResolvers()` passes on Node.js 26 and fails on Node.js 18.
+
+ES Check uses [MDN compatibility data](https://github.com/mdn/browser-compat-data).
+It does not execute the bundle or verify Node-specific APIs or dependencies.
+
 ### `--checkBrowser`
 
 Use browserslist configuration to determine ES version

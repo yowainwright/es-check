@@ -13,6 +13,65 @@ permissions:
   contents: read
 
 jobs:
+  node-target:
+    name: Node.js ${{ matrix.target }} compatibility
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: "18.20.8"
+            supported: es11.js
+            unsupported: es14.js
+            feature: ArrayToReversed
+            error: "toReversed is not a function"
+          - target: "10.24.1"
+            supported: es9.js
+            unsupported: es11.js
+            feature: OptionalChaining
+            error: "SyntaxError: Unexpected token"
+    env:
+      SUPPORTED: tests/fixtures/${{ matrix.supported }}
+      UNSUPPORTED: tests/fixtures/${{ matrix.unsupported }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.target }}
+          package-manager-cache: false
+      - name: Run fixtures on the target runtime
+        env:
+          EXPECTED_ERROR: ${{ matrix.error }}
+        run: |
+          set -euo pipefail
+          node "$SUPPORTED"
+          status=0
+          output=$(node "$UNSUPPORTED" 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -F -- "$EXPECTED_ERROR" <<< "$output"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.x
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.3.4
+      - run: pnpm --filter es-check install --prod --frozen-lockfile --ignore-scripts
+      - name: Verify --checkNode agrees with the runtime
+        env:
+          TARGET: ${{ matrix.target }}
+          FEATURE: ${{ matrix.feature }}
+        run: |
+          set -euo pipefail
+          node lib/cli/index.js --checkNode "$TARGET" "$SUPPORTED"
+          status=0
+          output=$(node lib/cli/index.js --checkNode "$TARGET" "$UNSUPPORTED" 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -F -- "$FEATURE (nodejs $TARGET requires" <<< "$output"
+
   build:
     runs-on: ubuntu-latest
 

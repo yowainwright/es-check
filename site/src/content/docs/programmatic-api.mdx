@@ -256,6 +256,18 @@ async function checkMultipleTargets() {
 }
 ```
 
+### Check a Node.js version
+
+```javascript
+const { runChecks } = require("es-check");
+const result = runChecks([{ checkNode: 22, files: ["dist/**/*.js"] }]);
+```
+
+Use `result.success` for the pass/fail result. For a feature failure, `result.errors[0].file`
+identifies the file and `result.errors[0].err.features` lists the unsupported features.
+The existing `err.browserDetails` field includes the `nodejs` target and required version
+for each unsupported feature. Pass a string such as `"20.10.0"` to check a specific release.
+
 ### With Browserslist
 
 Set `checkFeatures: true` with `ecmaVersion: "checkBrowser"` or `checkBrowser: true` to check

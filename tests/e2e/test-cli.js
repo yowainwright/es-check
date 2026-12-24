@@ -12,6 +12,45 @@ log.info("Testing CLI functionality...\n");
 
 const esCheckPath = path.join(__dirname, "..", "..", "lib", "cli", "index.js");
 const cliOptions = { encoding: "utf8", stdio: "pipe" };
+const bundle = "./tests/fixtures/es15.js";
+const modernNode = [esCheckPath, "--checkNode", "26", bundle];
+const olderNode = [esCheckPath, "--checkNode", "18", bundle];
+assert.match(execFileSync(process.execPath, modernNode, cliOptions), /Node\.js 26\./);
+assert.throws(
+  () => execFileSync(process.execPath, olderNode, cliOptions),
+  (error) =>
+    error.status === 1 && /PromiseWithResolvers.*18\..*requires 22\.0\.0/.test(error.stdout),
+);
+execFileSync(
+  process.execPath,
+  [esCheckPath, "--checkNode", "18", "./tests/fixtures/es2020.js"],
+  cliOptions,
+);
+const nodeArgs = [esCheckPath, "--checkNode", "22", "./tests/fixtures/es15.js"];
+const nodeOutput = execFileSync(process.execPath, nodeArgs, cliOptions);
+assert.match(nodeOutput, /Node\.js 22\.\d+\.\d+/);
+assert.doesNotMatch(nodeOutput, /ES5 compatible/);
+assert.strictEqual(execFileSync(process.execPath, nodeArgs.concat("--silent"), cliOptions), "");
+assert.throws(
+  () =>
+    execFileSync(
+      process.execPath,
+      [esCheckPath, "--checkNode=22", "./tests/fixtures/es16.js"],
+      cliOptions,
+    ),
+  (error) => error.status === 1 && /RegExpEscape.*requires 24\.0\.0/.test(error.stdout),
+);
+for (const args of [
+  ["--checkNode"],
+  ["--checkNode", "./tests/fixtures/es5.js"],
+  ["--checkNode", "foo", "./tests/fixtures/es5.js"],
+]) {
+  assert.throws(
+    () => execFileSync(process.execPath, [esCheckPath].concat(args), cliOptions),
+    (error) => error.status === 1 && error.stderr.includes("checkNode"),
+  );
+}
+
 const featureFile = path.join(__dirname, "temp-feature-config.js");
 const featureConfig = path.join(__dirname, "temp-feature-config.json");
 assert.strictEqual(fs.existsSync(featureFile), false);
@@ -26,6 +65,24 @@ const featureOptions = {
   ignorePolyfillable: "core-js",
 };
 try {
+  fs.writeFileSync(featureFile, "var count = 1_000;");
+  const checkSeparators = (version) =>
+    execFileSync(process.execPath, [esCheckPath, "--checkNode", version, featureFile], cliOptions);
+  assert.throws(
+    () => checkSeparators("10.24.1"),
+    (error) => error.status === 1 && /NumericSeparators.*requires 12\.5\.0/.test(error.stdout),
+  );
+  assert.match(checkSeparators("12.5.0"), /Node\.js 12\.5\.0/);
+
+  const nodeConfig = { checkNode: "20.9.0", files: [featureFile], module: true };
+  fs.writeFileSync(featureConfig, JSON.stringify(nodeConfig));
+  fs.writeFileSync(featureFile, 'import "x" with {type: "json"};');
+  assert.throws(
+    () => execFileSync(process.execPath, configured, cliOptions),
+    (error) => error.status === 1 && /ImportAttributes.*requires 20\.10\.0/.test(error.stdout),
+  );
+  const override = configured.concat("--checkNode", "20.10.0");
+  assert.match(execFileSync(process.execPath, override, cliOptions), /Node\.js 20\.10\.0/);
   fs.writeFileSync(featureConfig, JSON.stringify(featureOptions));
   fs.writeFileSync(featureFile, "export const read = () => Array.fromAsync(items);");
   for (const args of [configured, configured.concat("es2022", featureFile)]) {
