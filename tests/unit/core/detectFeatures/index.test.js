@@ -51,6 +51,17 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
+  it("requires Node 23 for duplicate capture names in different alternatives", () => {
+    const code = "/(?<year>[0-9]{4})-|(?<year>[0-9]{2})/;";
+    const ast = parse(code);
+    const check = (version) => {
+      const nodeTarget = { name: "nodejs", version };
+      return detectFeatures(code, null, "script", new Set(), { ast, nodeTarget });
+    };
+    assert.throws(() => check("22.20.0"), /DuplicateNamedCaptureGroups.*requires 23\.0\.0/);
+    assert.deepStrictEqual(check("23.0.0").unsupportedFeatures, []);
+  });
+
   it("reports missing Node data instead of assuming compatibility", () => {
     const code = "[1].group(key);";
     const ast = parse(code);
@@ -974,7 +985,7 @@ describe("detectFeatures / Feature detection", () => {
     const { foundFeatures } = detectFeatures(code, 2025, "script", new Set(), {
       ast: parse(code),
     });
-    assert(Object.values(foundFeatures).some(Boolean), "Should detect some ES2025 features");
+    assert.strictEqual(foundFeatures.DuplicateNamedCaptureGroups, true);
   });
 
   it("should allow Intl.DurationFormat in ES2025", () => {
@@ -1218,6 +1229,13 @@ describe("AST-based feature detection", () => {
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/v;", true],
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/u;", false],
     ["RegExpUnicodeSetFlag", 15, '"/[a-z]/v";', false],
+    ["DuplicateNamedCaptureGroups", 16, "/(?<x>a)|(?<x>b)/;", true],
+    ["DuplicateNamedCaptureGroups", 16, String.raw`/(?<x>a)|(?<\u0078>b)/;`, true],
+    ["DuplicateNamedCaptureGroups", 16, "/(?<x>a)|(?<y>b)/;", false],
+    ["DuplicateNamedCaptureGroups", 16, "/(?<x>a)/; /(?<x>b)/;", false],
+    ["DuplicateNamedCaptureGroups", 16, "/(?<=a)(?<!b)(?<x>c)[(?<x>)]/;", false],
+    ["DuplicateNamedCaptureGroups", 16, String.raw`/\(?<x>(?<x>a)/;`, false],
+    ["DuplicateNamedCaptureGroups", 16, '"/(?<x>a)|(?<x>b)/";', false],
     ["ArrayFromAsync", 17, 'Array["fromAsync"]([]);', true],
     ["ArrayFromAsync", 17, 'Array?.["fromAsync"]([]);', true],
     ["ArrayFromAsync", 17, 'const fromAsync = "from"; Array[fromAsync]([]);', false],
