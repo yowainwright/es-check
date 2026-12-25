@@ -8,7 +8,7 @@ export function HomePage() {
     robots.name = "robots";
     robots.content = "noindex";
     document.head.append(robots);
-    return () => robots.remove();
+    return robots.remove.bind(robots);
   }, []);
 
   return (

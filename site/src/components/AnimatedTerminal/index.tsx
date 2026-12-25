@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import type { AnimatedTerminalProps, TerminalLine, CodeBlockProps } from "./types";
+import { useState, useEffect, useEffectEvent, useCallback } from "react";
+import { useScrollAnimation } from "@/hooks/useScrollAnimation";
+import type { AnimatedTerminalProps, TerminalDemo, TerminalLine, CodeBlockProps } from "./types";
 import {
   DEFAULT_TYPING_SPEED,
   DEFAULT_LOOP,
@@ -16,107 +17,66 @@ export function AnimatedTerminal({
   onComplete,
   autoStart = true,
 }: AnimatedTerminalProps) {
-  const [currentDemoIndex, setCurrentDemoIndex] = useState(0);
-  const [currentLineIndex, setCurrentLineIndex] = useState(0);
-  const [visibleLines, setVisibleLines] = useState<TerminalLine[]>([]);
-  const [hasStarted, setHasStarted] = useState(!autoStart);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const processedLinesRef = useRef<Set<number>>(new Set());
-
-  const currentDemo = demos[currentDemoIndex];
-  const currentLine = currentDemo?.lines[currentLineIndex];
+  const { threshold } = INTERSECTION_OBSERVER_OPTIONS;
+  const { ref, isVisible } = useScrollAnimation(threshold, { immediate: !autoStart });
+  const { currentLine, visibleLines, moveToNextLine } = useDemoLines(demos, loop, onComplete);
+  const activeLine = isVisible ? currentLine : undefined;
+  const { isTyping, setIsTyping } = useLineProcessor(activeLine, visibleLines, moveToNextLine);
+  const text = currentLine?.text ?? "";
+  const { displayedText, isComplete } = useTypingAnimation(text, typingSpeed, isTyping);
 
   useEffect(() => {
-    if (!autoStart) {
-      setHasStarted(true);
-      return;
-    }
+    const lineFinished = isComplete && isTyping;
+    if (!lineFinished) return;
+    setIsTyping(false);
+    moveToNextLine();
+  }, [isComplete, isTyping, moveToNextLine, setIsTyping]);
 
-    const observer = new IntersectionObserver((entries) => {
-      const shouldStart = entries[0]?.isIntersecting && !hasStarted;
-      if (shouldStart) {
-        setHasStarted(true);
-      }
-    }, INTERSECTION_OBSERVER_OPTIONS);
+  return (
+    <div ref={ref}>
+      <CompletedLines lines={visibleLines} />
+      <CodeBlock isTyping={isTyping} currentLine={currentLine} displayedText={displayedText} />
+    </div>
+  );
+}
 
-    const current = containerRef.current;
-    if (current) {
-      observer.observe(current);
-    }
+function useDemoLines(demos: TerminalDemo[], loop: boolean, onComplete?: () => void) {
+  const [demoIndex, setDemoIndex] = useState(0);
+  const [lineIndex, setLineIndex] = useState(0);
+  const demo = demos[demoIndex];
+  const currentLine = demo?.lines[lineIndex];
+  const visibleLines = demo?.lines.slice(0, lineIndex) ?? [];
+  const moveToNextLine = useCallback(() => setLineIndex(lineIndex + 1), [lineIndex]);
 
-    return () => {
-      if (current) {
-        observer.unobserve(current);
-      }
-    };
-  }, [hasStarted, autoStart]);
-
-  const resetAnimation = useCallback(() => {
-    setCurrentLineIndex(0);
-    setVisibleLines([]);
-    processedLinesRef.current.clear();
-  }, []);
-
-  const moveToNextDemo = useCallback(() => {
-    const isLastDemo = currentDemoIndex === demos.length - 1;
-
+  const moveToNextDemo = useEffectEvent(() => {
+    const isLastDemo = demoIndex === demos.length - 1;
     const finished = isLastDemo && !loop;
     if (finished) {
       onComplete?.();
       return;
     }
-    const nextIndex = isLastDemo ? 0 : currentDemoIndex + 1;
-    setCurrentDemoIndex(nextIndex);
-    resetAnimation();
-  }, [currentDemoIndex, demos.length, loop, resetAnimation, onComplete]);
+    const nextIndex = isLastDemo ? 0 : demoIndex + 1;
+    setDemoIndex(nextIndex);
+    setLineIndex(0);
+  });
 
-  const moveToNextLine = useCallback(() => {
-    const isLastLine = currentLineIndex === currentDemo.lines.length - 1;
-
-    const isNewLine = currentLine && !processedLinesRef.current.has(currentLineIndex);
-    if (isNewLine) {
-      processedLinesRef.current.add(currentLineIndex);
-      setVisibleLines((prev) => prev.concat(currentLine));
-    }
-
-    if (isLastLine) {
-      const pauseDuration = currentDemo.pauseAfter ?? DEFAULT_PAUSE_DURATION;
-      setTimeout(moveToNextDemo, pauseDuration);
-    } else {
-      setCurrentLineIndex(currentLineIndex + 1);
-    }
-  }, [currentLineIndex, currentDemo, moveToNextDemo, currentLine]);
-
-  const { isTyping, setIsTyping } = useLineProcessor(
-    hasStarted ? currentLine : undefined,
-    visibleLines,
-    moveToNextLine,
-  );
-
-  const { displayedText, isComplete } = useTypingAnimation(
-    currentLine?.text ?? "",
-    typingSpeed,
-    isTyping,
-  );
-
+  const atEnd = lineIndex > 0 && lineIndex === demo?.lines.length;
+  const pause = demo?.pauseAfter ?? DEFAULT_PAUSE_DURATION;
   useEffect(() => {
-    const lineFinished = isComplete && isTyping;
-    if (lineFinished) {
-      setIsTyping(false);
-      moveToNextLine();
-    }
-  }, [isComplete, isTyping, moveToNextLine, setIsTyping]);
+    if (!atEnd) return;
+    const timer = setTimeout(moveToNextDemo, pause);
+    return () => clearTimeout(timer);
+  }, [atEnd, pause]);
 
-  return (
-    <div ref={containerRef}>
-      {visibleLines.map(({ prefix = "", className = "", text }, index) => (
-        <pre key={index} data-prefix={prefix} className={className}>
-          <code dangerouslySetInnerHTML={{ __html: text }} />
-        </pre>
-      ))}
-      <CodeBlock isTyping={isTyping} currentLine={currentLine} displayedText={displayedText} />
-    </div>
-  );
+  return { currentLine, visibleLines, moveToNextLine };
+}
+
+function CompletedLines({ lines }: { lines: TerminalLine[] }) {
+  return lines.map(({ prefix = "", className = "", text }, index) => (
+    <pre key={index} data-prefix={prefix} className={className}>
+      <code dangerouslySetInnerHTML={{ __html: text }} />
+    </pre>
+  ));
 }
 
 export const CodeBlock = ({ isTyping, currentLine, displayedText }: CodeBlockProps) => {
