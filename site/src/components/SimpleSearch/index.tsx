@@ -12,26 +12,7 @@ const SearchContent = lazy(() =>
 export function SimpleSearch({ variant = "default" }: SimpleSearchProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const isSearchShortcut = (e.metaKey || e.ctrlKey) && e.key === "k";
-      if (isSearchShortcut) {
-        e.preventDefault();
-        setIsOpen(true);
-        setTimeout(() => inputRef.current?.focus(), 100);
-      }
-      if (e.key === "Escape") {
-        setIsOpen(false);
-        setQuery("");
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   const openSearch = useCallback(() => {
     setIsOpen(true);
@@ -43,6 +24,8 @@ export function SimpleSearch({ variant = "default" }: SimpleSearchProps) {
     setQuery("");
   }, []);
 
+  useSearchShortcuts(openSearch, closeSearch);
+
   const canShowSearch = isOpen && typeof document !== "undefined";
   const modal = (
     <SearchModal query={query} setQuery={setQuery} inputRef={inputRef} onClose={closeSearch} />
@@ -50,11 +33,26 @@ export function SimpleSearch({ variant = "default" }: SimpleSearchProps) {
   const searchModal = canShowSearch ? modal : null;
 
   return (
-    <div ref={searchRef} className="relative">
+    <div className="relative">
       <SearchButton onClick={openSearch} variant={variant} />
       {searchModal}
     </div>
   );
+}
+
+function useSearchShortcuts(openSearch: () => void, closeSearch: () => void) {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const isSearchShortcut = (event.metaKey || event.ctrlKey) && event.key === "k";
+      if (isSearchShortcut) {
+        event.preventDefault();
+        openSearch();
+      }
+      if (event.key === "Escape") closeSearch();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [openSearch, closeSearch]);
 }
 
 function SearchButton({ onClick, variant }: SearchButtonProps) {

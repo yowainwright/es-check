@@ -53,8 +53,26 @@ for (const args of [
 
 const featureFile = path.join(__dirname, "temp-feature-config.js");
 const featureConfig = path.join(__dirname, "temp-feature-config.json");
+const browserConfig = path.join(__dirname, ".browserslistrc-test");
 assert.strictEqual(fs.existsSync(featureFile), false);
 assert.strictEqual(fs.existsSync(featureConfig), false);
+assert.strictEqual(fs.existsSync(browserConfig), false);
+const missingIgnoreFile = [
+  esCheckPath,
+  "es5",
+  "./tests/fixtures/es5.js",
+  "--ignore-file",
+  featureConfig,
+];
+assert.throws(
+  () => execFileSync(process.execPath, missingIgnoreFile, cliOptions),
+  (error) => {
+    const warnings = error.stderr.match(/Warning: Ignore file/g);
+    assert.match(error.stderr, /Ignore file not found/);
+    assert.strictEqual(warnings?.length, 1);
+    return error.status === 1;
+  },
+);
 const configured = [esCheckPath, "--config", featureConfig];
 const featureOptions = {
   ecmaVersion: "es2022",
@@ -83,6 +101,44 @@ try {
   );
   const override = configured.concat("--checkNode", "20.10.0");
   assert.match(execFileSync(process.execPath, override, cliOptions), /Node\.js 20\.10\.0/);
+
+  const base = { files: [bundle], browserslistQuery: "chrome 119" };
+  fs.writeFileSync(featureConfig, JSON.stringify(base));
+  fs.writeFileSync(browserConfig, "chrome 118");
+  const targets = configured.concat("--checkNode", "22", "--checkBrowser", "--checkFeatures");
+  const fromPath = targets.concat("--browserslistPath", browserConfig);
+  const fromQuery = targets.concat("--browserslistQuery=chrome 118");
+  for (const older of [fromQuery, fromQuery.concat(bundle), fromPath, fromPath.concat(bundle)]) {
+    assert.throws(
+      () => execFileSync(process.execPath, older, cliOptions),
+      (error) =>
+        error.status === 1 && /PromiseWithResolvers.*chrome 118 requires 119/.test(error.stdout),
+    );
+  }
+  for (const args of [fromPath, fromPath.concat(bundle)]) {
+    const supported = args.concat("--browserslistQuery=chrome 119");
+    assert.match(execFileSync(process.execPath, supported, cliOptions), /and Node\.js 22\./);
+  }
+
+  const es5 = {
+    files: [bundle],
+    ecmaVersion: "es5",
+    checkBrowser: true,
+    browserslistQuery: "chrome 119",
+  };
+  fs.writeFileSync(featureConfig, JSON.stringify(es5));
+  const noBrowser = configured.concat(
+    "--checkNode",
+    "22",
+    "--checkBrowser=false",
+    "--checkFeatures",
+  );
+  for (const args of [noBrowser, noBrowser.concat(bundle)]) {
+    assert.throws(
+      () => execFileSync(process.execPath, args, cliOptions),
+      (error) => error.status === 1 && /higher ES version than 5/.test(error.stdout),
+    );
+  }
 
   const ignore = ["PromiseWithResolvers", "ObjectGroupBy", "MapGroupBy"];
   fs.writeFileSync(featureConfig, JSON.stringify({ files: [bundle], ignore }));
@@ -120,6 +176,7 @@ try {
     (error) => `${error.stdout}${error.stderr}`.includes("ObjectGroupBy"),
   );
 } finally {
+  if (fs.existsSync(browserConfig)) fs.unlinkSync(browserConfig);
   if (fs.existsSync(featureFile)) fs.unlinkSync(featureFile);
   if (fs.existsSync(featureConfig)) fs.unlinkSync(featureConfig);
 }

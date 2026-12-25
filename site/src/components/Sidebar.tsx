@@ -33,6 +33,27 @@ export function Sidebar() {
 }
 
 function MobileMenu({ pathname }: { pathname: string }) {
+  const { dialog, closeMenu } = useMobileDialog();
+
+  return (
+    <dialog
+      ref={dialog}
+      id="mobile-menu"
+      className="modal place-items-start"
+      aria-label="Site menu"
+      onClose={closeMenu}
+    >
+      <MobileNavigation pathname={pathname} closeMenu={closeMenu} />
+      <form method="dialog" className="modal-backdrop">
+        <button aria-label="Dismiss menu" tabIndex={-1}>
+          Close
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
+function useMobileDialog() {
   const { menuOpen, setMenuOpen } = useLayout();
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -50,46 +71,43 @@ function MobileMenu({ pathname }: { pathname: string }) {
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [setMenuOpen]);
 
+  const closeMenu = () => setMenuOpen(false);
+  return { dialog, closeMenu };
+}
+
+interface MobileNavigationProps {
+  pathname: string;
+  closeMenu: () => void;
+}
+
+function MobileNavigation({ pathname, closeMenu }: MobileNavigationProps) {
   return (
-    <dialog
-      ref={dialog}
-      id="mobile-menu"
-      className="modal place-items-start"
-      aria-label="Site menu"
-      onClose={() => setMenuOpen(false)}
-    >
-      <div className="modal-box m-0 h-dvh max-h-none w-80 max-w-[90vw] rounded-none px-0 py-4">
-        <div className="flex items-center justify-between px-4 pb-3">
-          <span className="font-semibold">ES Check</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-square"
-            aria-label="Close menu"
-            onClick={() => setMenuOpen(false)}
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        <nav
-          aria-label="Mobile navigation"
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest("a")) setMenuOpen(false);
-          }}
+    <div className="modal-box m-0 h-dvh max-h-none w-80 max-w-[90vw] rounded-none px-0 py-4">
+      <div className="flex items-center justify-between px-4 pb-3">
+        <span className="font-semibold">ES Check</span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-square"
+          aria-label="Close menu"
+          onClick={closeMenu}
         >
-          <ul className="menu w-full px-4 pb-4 border-b border-base-content/10 mb-1">
-            {SITE_NAVIGATION.map((item) => (
-              <SidebarNavItem key={item.href} item={item} pathname={pathname} />
-            ))}
-          </ul>
-          <SidebarNav pathname={pathname} />
-        </nav>
-      </div>
-      <form method="dialog" className="modal-backdrop">
-        <button aria-label="Dismiss menu" tabIndex={-1}>
-          Close
+          <X className="size-5" />
         </button>
-      </form>
-    </dialog>
+      </div>
+      <nav
+        aria-label="Mobile navigation"
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest("a")) closeMenu();
+        }}
+      >
+        <ul className="menu w-full px-4 pb-4 border-b border-base-content/10 mb-1">
+          {SITE_NAVIGATION.map((item) => (
+            <SidebarNavItem key={item.href} item={item} pathname={pathname} />
+          ))}
+        </ul>
+        <SidebarNav pathname={pathname} />
+      </nav>
+    </div>
   );
 }
 

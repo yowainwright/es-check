@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "off" },
+  "overrides": [
+    {
+      "files": ["lib/**/*.js"],
+      "excludeFiles": ["lib/constants/**"],
+      "rules": { "max-lines": ["warn", 499] }
+    }
+  ]
+}

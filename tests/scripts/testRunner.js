@@ -12,9 +12,9 @@ const fg = require("fast-glob");
 const TEST_PATTERNS = {
   unit: "tests/unit/**/*.test.js",
   constants: "tests/unit/constants/**/*.test.js",
-  core: "tests/unit/core/**/*.test.js",
+  core: "tests/unit/{manager/index,parser/index,detector/*,features/*,sourcemap/index,utils}.test.js",
   cli: "tests/unit/cli/*.test.js",
-  "check-runner": "tests/unit/core/checkRunner.test.js",
+  "check-runner": "tests/unit/manager/index.test.js",
   e2e: "tests/e2e/test-*.js",
 };
 

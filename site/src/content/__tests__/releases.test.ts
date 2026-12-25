@@ -18,7 +18,7 @@ const { mdxComponents } = await vite.ssrLoadModule("/src/components/MDXComponent
 const { getActiveHeadingId } = await vite.ssrLoadModule("/src/components/TableOfContents.tsx");
 
 const require = createRequire(import.meta.url);
-const detectFeatures = require("../../../../lib/core/detectFeatures");
+const { detectFeatures } = require("../../../../lib/detector");
 const releaseUrl = new URL("../releases/9-7.mdx", import.meta.url);
 const source = readFileSync(releaseUrl, "utf8");
 const tree = createProcessor().parse(source);
@@ -159,7 +159,7 @@ describe("ES Check 9.7 release notes", () => {
     const example = codeBlocks.find((node) => node.meta === "guarded");
     assert.ok(example);
     const ast = parse(example.value, { ecmaVersion: 5 });
-    const result = detectFeatures(example.value, 5, "script", new Set(), { ast });
+    const result = detectFeatures(example.value, 5, new Set(), { ast });
     assert.deepEqual(result.unsupportedFeatures, []);
     assert.equal(result.foundFeatures.Reflect, false);
   });
@@ -205,7 +205,7 @@ describe("ES Check 9.7 release notes", () => {
       const example = examples[index];
       assert.ok(example, `Missing release example ${index + 1}`);
       const ast = parse(example.value, { ecmaVersion: "latest" });
-      const result = detectFeatures(example.value, target, "script", new Set(), { ast });
+      const result = detectFeatures(example.value, target, new Set(), { ast });
 
       assert.deepEqual(result.unsupportedFeatures, []);
       features.forEach((feature) => assert.equal(result.foundFeatures[feature], true));
@@ -216,7 +216,7 @@ describe("ES Check 9.7 release notes", () => {
       assert.ok(example, `Missing release example ${index + 1}`);
       const ast = parse(example.value, { ecmaVersion: "latest" });
 
-      assert.throws(() => detectFeatures(example.value, target - 1, "script", new Set(), { ast }), {
+      assert.throws(() => detectFeatures(example.value, target - 1, new Set(), { ast }), {
         features,
       });
     });

@@ -69,9 +69,15 @@ function SearchResultGroup({ category, items, onClose }: SearchResultGroupProps)
 }
 
 function SearchResultLink({ result, onClose }: { result: SearchResult; onClose: () => void }) {
-  const titleMatch = result.matches?.find(({ key }) => key === "title");
-  const title = highlightText(result.item.title, titleMatch);
-  const preview = resultPreview(result);
+  const matches = new Map<string, FuseResultMatch>();
+  for (const match of result.matches ?? []) {
+    if (!match.key) continue;
+    if (matches.has(match.key)) continue;
+    matches.set(match.key, match);
+  }
+  const title = highlightText(result.item.title, matches.get("title"));
+  const previewMatch = matches.get("description") ?? matches.get("content");
+  const preview = resultPreview(result.item.description, previewMatch);
   return (
     <Link
       to={result.item.href}
@@ -84,11 +90,8 @@ function SearchResultLink({ result, onClose }: { result: SearchResult; onClose: 
   );
 }
 
-function resultPreview(result: SearchResult) {
-  const description = result.matches?.find(({ key }) => key === "description");
-  const content = result.matches?.find(({ key }) => key === "content");
-  const match = description ?? content;
-  if (!match?.value) return result.item.description;
+function resultPreview(description: string, match?: FuseResultMatch) {
+  if (!match?.value) return description;
   if (match.key !== "content") return highlightText(match.value, match);
   const [firstStart, firstEnd] = match.indices[0] ?? [0, 0];
   const start = Math.max(0, firstStart - 60);

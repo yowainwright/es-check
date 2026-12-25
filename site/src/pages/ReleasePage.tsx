@@ -1,38 +1,12 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { getAllReleases, getReleaseBySlug } from "@/content";
-import { compileMDX, type CompiledMDX } from "@/lib/mdx/compileMDX";
+import { useCompiledMDX, type CompiledMDX } from "@/lib/mdx/compileMDX";
 import { mdxComponents } from "@/components";
 
 export function ReleasePage() {
   const { version } = useParams({ from: "/release/$version" });
-  const [compiled, setCompiled] = useState<CompiledMDX | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadContent() {
-      setLoading(true);
-
-      const rawContent = await getReleaseBySlug(version);
-      if (cancelled) return;
-
-      const result = rawContent
-        ? await compileMDX(rawContent, "release", `Release ${version}`)
-        : null;
-      if (cancelled) return;
-
-      setCompiled(result);
-      setLoading(false);
-    }
-
-    loadContent();
-    return () => {
-      cancelled = true;
-    };
-  }, [version]);
+  const { compiled, loading } = useCompiledMDX(version, getReleaseBySlug, "release");
 
   const title = (compiled?.frontmatter?.title as string) || `Release ${version}`;
   const Content = compiled?.content;

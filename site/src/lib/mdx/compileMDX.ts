@@ -1,4 +1,5 @@
 import { compile, run } from "@mdx-js/mdx";
+import { useEffect, useState } from "react";
 import * as runtime from "react/jsx-runtime";
 import remarkGfm from "remark-gfm";
 import rehypeSlug from "rehype-slug";
@@ -35,6 +36,40 @@ export interface CompiledMDX {
   content: React.ComponentType<{ components?: Record<string, React.ElementType> }>;
   frontmatter: Record<string, unknown>;
   headings: Heading[];
+}
+
+export function useCompiledMDX(
+  slug: string,
+  getSource: (slug: string) => Promise<string | null>,
+  layout?: "release",
+) {
+  const [page, setPage] = useState<CompiledMDX | "loading" | "missing" | "failed">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadContent() {
+      setPage("loading");
+      const source = await getSource(slug);
+      if (cancelled) return;
+      const title = layout === "release" ? `Release ${slug}` : undefined;
+      const result = source ? await compileMDX(source, layout, title) : "missing";
+      if (!cancelled) setPage(result);
+    }
+
+    loadContent().catch((error) => {
+      if (cancelled) return;
+      console.error(`Failed to load MDX for ${slug}`, error);
+      setPage("failed");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, getSource, layout]);
+
+  const compiled = typeof page === "object" ? page : null;
+  const loading = page === "loading";
+  const missing = page === "missing";
+  return { compiled, loading, missing };
 }
 
 type HtmlRoot = Parameters<ReturnType<typeof rehypeSlug>>[0];
@@ -80,10 +115,13 @@ function releaseContent(nodes: HtmlNode[]): HtmlElement {
 }
 
 function releaseSection(nodes: HtmlNode[], isIntro = false): HtmlElement {
-  const isSummary = (node: HtmlNode) =>
-    node.type === "mdxJsxFlowElement" && node.name === "ReleaseSummary";
-  const summary = nodes.filter(isSummary);
-  const body = nodes.filter((node) => !isSummary(node));
+  const summary: HtmlNode[] = [];
+  const body: HtmlNode[] = [];
+  for (const node of nodes) {
+    const isSummary = node.type === "mdxJsxFlowElement" && node.name === "ReleaseSummary";
+    const target = isSummary ? summary : body;
+    target[target.length] = node;
+  }
   const visibility = isIntro ? "order-2 lg:order-none" : "hidden lg:block";
   const notesClass = [visibility, "min-w-0 lg:self-start lg:sticky lg:top-24"].join(" ");
   const notes = htmlElement("div", notesClass, summary);

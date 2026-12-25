@@ -5,10 +5,15 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const fg = require("fast-glob");
-const { createLogger } = require("../lib/core/logger");
+const acorn = require("acorn");
+const { createLogger } = require("../lib/utils");
 
 const verbose = process.env.VERBOSE === "true" || process.env.DEBUG === "true";
 const defaultLogger = createLogger({ verbose });
+
+function parse(code, sourceType = "module", ecmaVersion = 2025) {
+  return acorn.parse(code, { ecmaVersion, sourceType });
+}
 
 function createUniqueConfigFile(config, testName) {
   const hash = crypto.createHash("md5").update(testName).digest("hex").substring(0, 8);
@@ -164,6 +169,7 @@ function createMockFsState() {
 }
 
 module.exports = {
+  parse,
   createUniqueConfigFile,
   removeConfigFile,
   execFileWithGlob,
