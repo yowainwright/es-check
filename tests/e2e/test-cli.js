@@ -83,6 +83,20 @@ try {
   );
   const override = configured.concat("--checkNode", "20.10.0");
   assert.match(execFileSync(process.execPath, override, cliOptions), /Node\.js 20\.10\.0/);
+
+  const ignore = ["PromiseWithResolvers", "ObjectGroupBy", "MapGroupBy"];
+  fs.writeFileSync(featureConfig, JSON.stringify({ files: [bundle], ignore }));
+  const node20 = configured.concat("--checkNode", "20");
+  for (const args of [node20, node20.concat(bundle)]) {
+    execFileSync(process.execPath, args, cliOptions);
+    const narrowed = args.concat("--ignore=ObjectGroupBy,MapGroupBy");
+    assert.throws(
+      () => execFileSync(process.execPath, narrowed, cliOptions),
+      (error) => error.status === 1 && /PromiseWithResolvers.*requires 22\.0\.0/.test(error.stdout),
+    );
+    execFileSync(process.execPath, narrowed.concat("--allowList=PromiseWithResolvers"), cliOptions);
+  }
+
   fs.writeFileSync(featureConfig, JSON.stringify(featureOptions));
   fs.writeFileSync(featureFile, "export const read = () => Array.fromAsync(items);");
   for (const args of [configured, configured.concat("es2022", featureFile)]) {
@@ -435,6 +449,7 @@ log.info("ES2025 syntax should be versioned with feature checking");
   ['import "x" with {};', "ImportAttributes"],
   ['import("x", {});', "ImportOptions"],
   ["/(?i:pattern)/;", "RegExpModifiers"],
+  ["/(?<x>a)|(?<x>b)/;", "DuplicateNamedCaptureGroups"],
 ].forEach(([code, feature]) => {
   const file = path.join(__dirname, "temp-es2025-syntax.js");
   fs.writeFileSync(file, code);
