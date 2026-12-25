@@ -50,6 +50,30 @@ describe("detectFeatures / Basic functionality", () => {
     assert.deepStrictEqual(check("23.0.0").unsupportedFeatures, []);
   });
 
+  it("requires Node 22 for union on a Set regardless of the variable name", () => {
+    const code = "const ids = new Set(); ids.union(new Set());";
+    const ast = parse(code, "script");
+    const check = (version) => {
+      const nodeTarget = { name: "nodejs", version };
+      return detectFeatures(code, null, new Set(), { ast, nodeTarget });
+    };
+    assert.throws(() => check("20.19.4"), /SetUnion.*requires 22\.0\.0/);
+    assert.deepStrictEqual(check("22.0.0").unsupportedFeatures, []);
+  });
+
+  it("requires Node 14.8 only when a for-await loop runs at module level", () => {
+    const loop = "for await (const item of []) {}";
+    const check = (code, version) => {
+      const ast = parse(code, "module");
+      const nodeTarget = { name: "nodejs", version };
+      return detectFeatures(code, null, new Set(), { ast, nodeTarget });
+    };
+    assert.throws(() => check(loop, "14.7.0"), /TopLevelAwait.*requires 14\.8\.0/);
+    assert.deepStrictEqual(check(loop, "14.8.0").unsupportedFeatures, []);
+    assert.doesNotThrow(() => check(`async function read() { ${loop} }`, "14.7.0"));
+    assert.doesNotThrow(() => check("for (const item of []) {}", "14.7.0"));
+  });
+
   it("reports missing Node data instead of assuming compatibility", () => {
     const code = "[1].group(key);";
     const ast = parse(code, "script");

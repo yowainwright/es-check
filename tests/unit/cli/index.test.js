@@ -18,6 +18,15 @@ function runCli(...args) {
 }
 
 describe("CLI configuration", () => {
+  it("keeps numeric ES targets active alongside --checkNode in loose glob mode", () => {
+    const args = ["--checkNode", "22", "--checkFeatures", "--looseGlobMatching"];
+    for (const target of ["2020", "11", "es2020"]) {
+      const result = runCli(target, "./tests/fixtures/es15.js", ...args);
+      assert.strictEqual(result.status, 1, target);
+      assert.match(result.stdout, /PromiseWithResolvers/);
+    }
+  });
+
   it("disables an inherited checkBrowser target for configured and positional files", (t) => {
     const file = "./tests/fixtures/es15.js";
     const config = { ecmaVersion: "checkBrowser", browserslistQuery: "chrome 118", files: [file] };
