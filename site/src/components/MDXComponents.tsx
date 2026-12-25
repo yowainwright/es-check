@@ -23,10 +23,7 @@ function Pre({ children, className, "data-command": command, ...props }: PreProp
 }
 
 function Anchor({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-  const isInternal = href?.startsWith("/") || href?.startsWith("#");
-
-  const isInternalPage = isInternal && href && !href.startsWith("#");
-  if (isInternalPage) {
+  if (href?.startsWith("/")) {
     return (
       <Link to={href} className="text-primary hover:underline" {...props}>
         {children}
@@ -34,12 +31,13 @@ function Anchor({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnc
     );
   }
 
+  const isFragment = href?.startsWith("#");
   return (
     <a
       href={href}
       className="text-primary hover:underline"
-      target={isInternal ? undefined : "_blank"}
-      rel={isInternal ? undefined : "noopener noreferrer"}
+      target={isFragment ? undefined : "_blank"}
+      rel={isFragment ? undefined : "noopener noreferrer"}
       {...props}
     >
       {children}

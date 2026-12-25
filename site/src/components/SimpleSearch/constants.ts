@@ -72,12 +72,16 @@ function searchText(body: string): string {
 }
 
 function nodeText(node: MarkdownNode): string {
-  const isCode = node.type === "inlineCode" || node.type === "code";
-  const isText = node.type === "text" || isCode;
-  if (isText) return node.value;
+  if (isTextNode(node)) return node.value;
   if (node.type === "break") return " ";
   if ("alt" in node) return node.alt || "";
   if (!("children" in node)) return "";
   const separator = inlineNodes.has(node.type) ? "" : " ";
   return node.children.map(nodeText).join(separator);
+}
+
+function isTextNode(node: MarkdownNode) {
+  const isCode = node.type === "inlineCode" || node.type === "code";
+  const isText = node.type === "text" || isCode;
+  return isText;
 }

@@ -8,37 +8,61 @@
   ],
   "rules": {
     "legibility/hoist-if-operators": [
-      "warn",
+      "error",
       {
         "max": 0
       }
     ],
     "legibility/max-expression-operators": [
-      "warn",
+      "error",
       {
-        "max": 4
+        "max": 3
       }
     ],
     "legibility/no-complex-ternaries": [
-      "warn",
+      "error",
       {
         "max": 2
       }
     ],
     "legibility/no-computed-values": [
-      "warn",
+      "error",
       {
         "max": 1
       }
     ],
     "legibility/no-hidden-side-effects": "warn",
-    "legibility/no-quadratic-patterns": "warn",
+    "legibility/no-quadratic-patterns": "error",
     "legibility/no-standalone-array-mutations": "warn",
     "legibility/prefer-concat-object-assign": "warn",
     "legibility/require-executable-shebang": "off",
     "legibility/no-direct-node-bin-smoke": "off"
   },
   "overrides": [
+    {
+      "files": ["lib/**/*", "site/src/**/*"],
+      "excludeFiles": ["**/__tests__/**", "**/*.test.*"],
+      "rules": {
+        "complexity": ["error", 8],
+        "max-lines-per-function": [
+          "error",
+          { "max": 30, "skipBlankLines": true, "skipComments": true, "IIFEs": true }
+        ],
+        "max-nested-callbacks": ["error", 2],
+        "legibility/max-control-flow-depth": ["error", { "max": 2 }],
+        "legibility/max-array-chain-depth": ["error", { "max": 2 }],
+        "legibility/max-function-parameters": ["error", { "max": 4, "maxObjectProperties": 6 }],
+        "legibility/prefer-early-return": "error",
+        "legibility/prefer-guard-clauses": "error",
+        "legibility/no-redundant-boolean-logic": "error",
+        "legibility/no-redundant-nullish-fallback": "error",
+        "legibility/no-trivial-wrapper-functions": "error",
+        "legibility/no-repeated-collection-search": [
+          "error",
+          { "searchMethods": ["find", "findIndex", "some", "every", "filter"] }
+        ]
+      }
+    },
     {
       "files": ["lib/**/*", "site/src/**/*"],
       "rules": {

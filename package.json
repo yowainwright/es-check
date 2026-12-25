@@ -42,7 +42,7 @@
   "main": "lib/index.js",
   "exports": {
     ".": {
-      "import": "./lib/core/esm.mjs",
+      "import": "./lib/index.js",
       "require": "./lib/index.js"
     }
   },
@@ -54,7 +54,7 @@
     "dev": "pnpm site:dev",
     "lint": "pnpm run lint:structure && oxlint -c .oxlintrc.json lib site/src",
     "lint:session": "pnpm lint --deny-warnings",
-    "lint:structure": "mise exec -- src-lint check lib --strict && mise exec -- struct-lint --profile ci lib tests/scripts scripts/generate && pnpm run lint:files",
+    "lint:structure": "mise exec -- src-lint check lib --strict && mise exec -- struct-lint --profile ci lib tests/scripts scripts/generate && pnpm run lint:files && oxlint -c .oxlintrc.lines.json lib",
     "lint:files": "find lib tests/unit tests/scripts -type f -print0 | mise exec -- fs-lint check --stdin0",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -183,15 +183,16 @@
         "root": "lib",
         "public": [
           "index.js"
-        ],
-        "allow": [
-          "lib/core/checkRunner.js"
         ]
       },
       "cli": {
         "root": "lib/cli",
         "public": [
           "index.js"
+        ],
+        "allow": [
+          "lib/utils.js",
+          "lib/constants/cli.js"
         ]
       },
       "constants": {
@@ -213,36 +214,44 @@
           "constants.js"
         ]
       },
-      "polyfills": {
-        "root": "lib/constants/polyfills",
+      "manager": {
+        "root": "lib/manager",
         "public": [
           "index.js"
-        ]
-      },
-      "core": {
-        "root": "lib/core",
-        "public": [
-          "index.js",
-          "esm.mjs"
         ],
         "allow": [
-          "lib/cli/utils.js"
+          "lib/utils.js"
         ]
       },
-      "ast": {
-        "root": "lib/core/ast",
+      "parser": {
+        "root": "lib/parser",
         "public": [
           "index.js"
         ]
       },
       "detector": {
-        "root": "lib/core/ast/detector",
+        "root": "lib/detector",
         "public": [
           "index.js"
         ],
         "allow": [
-          "lib/core/ast/utils.js",
-          "lib/core/ast/constants.js"
+          "lib/constants/ast.js"
+        ]
+      },
+      "features": {
+        "root": "lib/features",
+        "public": [
+          "index.js"
+        ],
+        "allow": [
+          "lib/constants/ast.js",
+          "lib/detector/utils.js"
+        ]
+      },
+      "sourcemap": {
+        "root": "lib/sourcemap",
+        "public": [
+          "index.js"
         ]
       }
     }

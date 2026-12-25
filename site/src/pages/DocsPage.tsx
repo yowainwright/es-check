@@ -1,63 +1,19 @@
 import { useParams, Link, Navigate } from "@tanstack/react-router";
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { getDocBySlug } from "@/content";
-import { compileMDX, type CompiledMDX } from "@/lib/mdx/compileMDX";
+import { useCompiledMDX, type CompiledMDX } from "@/lib/mdx/compileMDX";
 import { TableOfContents, mdxComponents, Pagination } from "@/components";
 import { useLayout } from "@/contexts";
 
 export function DocsPage() {
   const { slug } = useParams({ from: "/docs/$slug" });
-  const [compiled, setCompiled] = useState<CompiledMDX | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const { setRightSidebarContent } = useLayout();
-  const articleRef = useRef<HTMLDivElement>(null);
+  const { compiled, loading, missing } = useCompiledMDX(slug, getDocBySlug);
+  const articleRef = useTableOfContents(compiled, loading);
+  if (missing) return <Navigate to="/docs/$slug" params={{ slug: "gettingstarted" }} />;
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadContent() {
-      setLoading(true);
-      setError(null);
-
-      const rawContent = await getDocBySlug(slug);
-      if (cancelled) return;
-
-      if (!rawContent) {
-        setError("Document not found");
-        setLoading(false);
-        return;
-      }
-
-      const result = await compileMDX(rawContent);
-      if (cancelled) return;
-
-      setCompiled(result);
-      setLoading(false);
-    }
-
-    loadContent();
-    return () => {
-      cancelled = true;
-    };
-  }, [slug]);
-
-  useEffect(() => {
-    const ready = compiled !== null && !loading;
-    const contents = ready ? (
-      <TableOfContents headings={compiled.headings} articleRef={articleRef} />
-    ) : null;
-    setRightSidebarContent(contents);
-    return () => setRightSidebarContent(null);
-  }, [compiled, loading, setRightSidebarContent]);
-
-  if (error) {
-    return <Navigate to="/docs/$slug" params={{ slug: "gettingstarted" }} />;
-  }
-
-  const title = (compiled?.frontmatter?.title as string) || slug;
-  const description = (compiled?.frontmatter?.description as string) || "";
+  const title = (compiled?.frontmatter.title as string) || slug;
+  const description = (compiled?.frontmatter.description as string) || "";
   const Content = compiled?.content;
   const currentPath = `/docs/${slug}`;
 
@@ -84,6 +40,20 @@ export function DocsPage() {
       </article>
     </section>
   );
+}
+
+function useTableOfContents(compiled: CompiledMDX | null, loading: boolean) {
+  const { setRightSidebarContent } = useLayout();
+  const articleRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const ready = compiled !== null && !loading;
+    const contents = ready ? (
+      <TableOfContents headings={compiled.headings} articleRef={articleRef} />
+    ) : null;
+    setRightSidebarContent(contents);
+    return () => setRightSidebarContent(null);
+  }, [compiled, loading, setRightSidebarContent]);
+  return articleRef;
 }
 
 function Breadcrumbs({ title }: { title: string }) {

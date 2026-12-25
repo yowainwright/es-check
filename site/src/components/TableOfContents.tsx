@@ -14,11 +14,11 @@ export function getActiveHeadingId(
   positions: { id: string; top: number }[],
   atBottom = false,
 ): string {
-  const lastId = positions.at(-1)?.id ?? "";
-  if (atBottom) return lastId;
-  const passed = positions.filter((heading) => heading.top <= HEADING_OFFSET);
-  const activeId = passed.at(-1)?.id ?? positions[0]?.id ?? "";
-  return activeId;
+  const passed = atBottom
+    ? positions
+    : positions.filter((heading) => heading.top <= HEADING_OFFSET);
+  const active = passed.at(-1) ?? positions[0];
+  return active?.id ?? "";
 }
 
 export function TableOfContents({ headings, articleRef }: TableOfContentsProps) {
@@ -31,16 +31,7 @@ export function TableOfContents({ headings, articleRef }: TableOfContentsProps) 
     const targets = elements.filter(
       (element): element is HTMLElement => element !== null && article.contains(element),
     );
-    const update = () => {
-      const positions = targets.map((element) => ({
-        id: element.id,
-        top: element.getBoundingClientRect().top,
-      }));
-      const pageHeight = document.documentElement.scrollHeight;
-      const atBottom =
-        pageHeight > window.innerHeight && window.scrollY + window.innerHeight >= pageHeight - 2;
-      setActiveId(getActiveHeadingId(positions, atBottom));
-    };
+    const update = () => setActiveId(readActiveHeading(targets));
     return watchArticle(article, update);
   }, [headings, articleRef]);
 
@@ -54,6 +45,17 @@ export function TableOfContents({ headings, articleRef }: TableOfContentsProps) 
       </ul>
     </nav>
   );
+}
+
+function readActiveHeading(targets: HTMLElement[]) {
+  const positions = targets.map((element) => ({
+    id: element.id,
+    top: element.getBoundingClientRect().top,
+  }));
+  const pageHeight = document.documentElement.scrollHeight;
+  const atBottom =
+    pageHeight > window.innerHeight && window.scrollY + window.innerHeight >= pageHeight - 2;
+  return getActiveHeadingId(positions, atBottom);
 }
 
 function watchArticle(article: HTMLElement, update: () => void) {

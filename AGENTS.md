@@ -27,21 +27,27 @@ Less is more.
 - Reuse existing parser, detector, and constants patterns under `lib/`.
 - Base feature support on TC39 specifications, MDN browser-compat-data, and core-js-compat. Use the existing generators under `scripts/generate/`.
 - Add focused unit tests for every detector behavior change, then run `pnpm test` for release-grade validation.
-- Run `pnpm lint:session` before finishing a session that changed code. Fix warnings and errors in scope, then rerun the command. Report any remaining failures.
+- Run `pnpm lint:session` before finishing a session that changed code. Fix blocking findings in scope, then rerun the command. Report any remaining failures.
 - Pre-commit and CI use `pnpm lint`, where warnings are advisory. Use the published `oxlint-plugin-legibility` rules. Do not copy plugin implementations into this repository.
 - Keep functions small, flat, and single-purpose. Hoist branch conditions into named booleans.
+- [Oxlint](.oxlintrc.json) treats complexity as an error in application code. Keep cyclomatic complexity at 8 or less and functions at 30 lines or fewer, excluding blank lines and comments. Limit control-flow nesting, callback nesting and array chains to two levels each.
+- Use at most four parameters and six properties per destructured parameter. Prefer guard clauses. Remove repeated work before extracting helpers. Avoid wrappers that only forward arguments.
 
 ## Structure Checks
 
-- Use camelCase filenames for standalone modules, including `lib/core/checkRunner.js` and `lib/core/browserslist.js`. Use `lib/<folder>/{index,constants,utils}.js` when related files need grouping. fs-lint permits the agreed paths. Group shared constants in `lib/constants/es/index.js` and `lib/constants/browserslist/index.js`. Constants files contain data and exports. Put behavior in its owning module.
-- Keep runtime checks, feature detection, and Browserslist handling in `lib/core/`. Keep the ESM entry point at `lib/core/esm.mjs` and the CommonJS entry point at `lib/index.js`.
+- At 500 lines, review runtime files in `lib/` for duplication and responsibilities that are hard to follow. File length alone never requires a split. Keep related code together when that makes it easier to understand.
+- The [Oxlint line check](.oxlintrc.lines.json) warns at 500 lines and above, including in `pnpm lint:session`. It never blocks a change. Data tables in `lib/constants/` and unit tests in `tests/unit/` are exempt.
+- Use the paths listed in `fs-lint.json`. Keep constants in `lib/constants/` as data and exports. Put behavior in its owning module.
+- Keep the CommonJS and ESM API at `lib/index.js`. Keep configuration, Browserslist and Node target resolution, and check execution in `lib/manager/index.js`.
+- Keep parsing in `lib/parser/index.js`, source maps in `lib/sourcemap/index.js`, and file, cache and logging helpers in `lib/utils.js`.
 - Put each edition's feature table in `lib/constants/es/<year>/index.js` and export the combined catalogue from `lib/constants/es/index.js`.
 - Keep generated browser-support data in `lib/constants/browserslist/support/index.js`.
 - Keep browser generator inputs in `lib/constants/browserslist/constants.js` as literal data declarations and exports.
-- Keep polyfill mappings, patterns, and feature-set constants together in `lib/constants/polyfills/index.js`.
+- Keep polyfill mappings, patterns, and feature-set constants together in `lib/constants/polyfills.js`.
 - Keep shared receiver-name sets and constants exports in `lib/constants/index.js`.
-- Keep CLI command flow in `lib/cli/index.js`, parsing and helpers in `lib/cli/utils.js`, and CLI data in `lib/cli/constants.js`.
-- Keep AST exports in `lib/core/ast/index.js`, common node/scope helpers in `ast/utils.js`, and data-only tables in `ast/constants.js`. Keep mutually recursive traversal in `ast/detector/index.js` and feature matching in `ast/detector/utils.js`.
+- Keep CLI argument parsing and command flow in `lib/cli/index.js` and CLI data in `lib/constants/cli.js`.
+- Keep AST lookup tables in `lib/constants/ast.js`. In `lib/detector/index.js`, check targets, polyfills, installed properties and resource declarations. Keep shared AST, scope, branch and `typeof` guard helpers in `lib/detector/utils.js`.
+- Keep feature traversal and receiver updates in `lib/features/index.js`. Keep feature matching and receiver type inference in `lib/features/utils.js`.
 - Mirror source paths in `tests/unit/`, using `index.test.js` for each source `index.js`.
 - Do not nest `describe` blocks. Keep suites at one level and name each suite for the behavior it tests.
 - Before adding or renaming a path, run `fs-lint check -- <path>`.

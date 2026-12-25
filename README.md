@@ -823,9 +823,15 @@ pnpm test
 src-lint for import boundaries, struct-lint for source declaration order, and
 fs-lint for file paths. Native tool versions are pinned in `mise.toml`.
 
+[Oxlint](./.oxlintrc.json) reports complexity violations as errors in application code.
+Functions may have up to 8 cyclomatic complexity points and 30 lines of code,
+excluding comments and blank lines.
+
 Pre-commit and CI run `pnpm lint`. Warnings are advisory and errors block
 the check. GitHub Actions annotates the affected lines. Agent sessions run
-`pnpm lint:session`, which also fails on warnings.
+`pnpm lint:session`, which also fails on warnings except for file length.
+Runtime files in `lib/` trigger a readability warning at 500 lines. Constants
+and unit tests are exempt.
 
 ### Contributing to ES Features
 
@@ -838,7 +844,7 @@ To update ES feature detection:
 
 - Add features to [year-specific folders](./lib/constants/es/) (e.g., `2015/index.js` for ES2015 features)
 - Update [ES globals](./lib/constants/es/index.js) from [sindresorhus/globals](https://github.com/sindresorhus/globals/blob/main/globals.json) when global availability changes
-- Update [polyfill mappings and patterns](./lib/constants/polyfills/index.js) if needed
+- Update [polyfill mappings and patterns](./lib/constants/polyfills.js) if needed
 - Feature detection uses AST traversal via [Acorn](https://github.com/acornjs/acorn/)
 
 Tests are located in `tests/unit/` and mirror the `lib/` structure. Please add tests for new features!
