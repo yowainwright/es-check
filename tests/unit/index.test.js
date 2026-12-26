@@ -17,6 +17,36 @@ function cleanupTestDir() {
 }
 
 describe("Node API Tests", () => {
+  test("runChecks enforces .at() support on rest parameters for ES and Node targets", () => {
+    const file = path.join(testDir, "rest-parameter.js");
+    fs.writeFileSync(file, "function last(...items) { return items.at(-1); } last(1);");
+    const check = (target) => runChecks([{ files: [file], ...target }]);
+    const es2021 = check({ ecmaVersion: "es2021", checkFeatures: true });
+    const node14 = check({ checkNode: 14 });
+    [es2021, node14].forEach((result) => {
+      assert.strictEqual(result.success, false);
+      assert.deepStrictEqual(result.errors[0].err.features, ["ArrayPrototypeAt"]);
+    });
+    assert.strictEqual(check({ ecmaVersion: "es2022", checkFeatures: true }).success, true);
+    assert.strictEqual(check({ checkNode: "16.6.0" }).success, true);
+  });
+
+  test("runChecks accepts a custom .at() assigned by a later parameter default", () => {
+    const file = path.join(testDir, "rest-default.js");
+    const code = `
+      function last([[...items], ignored = (items = { at() {} })]) {
+        return items.at(-1);
+      }
+      last([[1]]);
+    `;
+    fs.writeFileSync(file, code);
+    const files = [file];
+    const es2021 = runChecks([{ files, ecmaVersion: "es2021", checkFeatures: true }]);
+    const node14 = runChecks([{ files, checkNode: 14 }]);
+    assert.deepStrictEqual(es2021, { success: true, errors: [] });
+    assert.deepStrictEqual(node14, { success: true, errors: [] });
+  });
+
   test("checkNode checks every file against the requested release without an ES target", () => {
     const files = ["tests/fixtures/es2020.js", "tests/fixtures/es15.js"];
     const accepted = runChecks([{ checkNode: 22, files }]);
