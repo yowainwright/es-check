@@ -321,10 +321,14 @@ describe("checkMap()", () => {
 
   [
     ["[1].at(-1)", true],
-    ["arr.at(-1)", true],
-    ["arguments.at(0)", true],
+    ["arr.at(-1)", false],
+    ["arguments.at(0)", false],
+    ["items.at(0)", false],
+    ["ids.at(0)", false],
     ["Array(3).at(-1)", true],
     ["Array.from(items).at(-1)", true],
+    ["[1].map(fn).at(-1)", true],
+    ["custom.map(fn).at(-1)", false],
     ["foo.at(-1)", false],
     ["store.lookup().at(-1)", false],
     ["factory()().at(-1)", false],

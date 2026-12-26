@@ -18,6 +18,22 @@ function runCli(...args) {
 }
 
 describe("CLI configuration", () => {
+  it("rejects a missing --batchSize instead of skipping incompatible files", () => {
+    const result = runCli("--checkNode", "18", "./tests/fixtures/es14.js", "--batchSize");
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /--batchSize/);
+    assert.doesNotMatch(result.stdout, /passed/);
+  });
+
+  it("validates --batchSize when the files come from configuration", (t) => {
+    const config = { ecmaVersion: "es5", files: ["tests/fixtures/es5.js"], batchSize: 1 };
+    const path = createUniqueConfigFile(config, t.name);
+    t.after(() => removeConfigFile(path));
+    const result = runCli("--config", path, "--batchSize=2x");
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /--batchSize/);
+  });
+
   it("keeps numeric ES targets active alongside --checkNode in loose glob mode", () => {
     const args = ["--checkNode", "22", "--checkFeatures", "--looseGlobMatching"];
     for (const target of ["2020", "11", "es2020"]) {

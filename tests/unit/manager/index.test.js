@@ -817,6 +817,27 @@ describe("Manager commands", () => {
     assert.match(messages, /Features found in .*es5\.js/);
   });
 
+  it("reports invalid batch sizes as configuration errors", () => {
+    const files = ["tests/fixtures/es5.js"];
+    const invalid = [true, false, null, "", " ", "2x", -1, 1.5, NaN, Infinity, 2 ** 53, [1]];
+    for (const batchSize of invalid) {
+      const result = runChecks([{ ecmaVersion: "es5", files, batchSize }]);
+      assert.strictEqual(result.success, false, String(batchSize));
+      assert.strictEqual(result.errors[0].file, "config");
+      assert.match(result.errors[0].err.message, /--batchSize/);
+    }
+  });
+
+  it("checks every file for unlimited and positive batch sizes", () => {
+    const files = ["tests/fixtures/es5.js", "tests/fixtures/es14.js"];
+    for (const batchSize of [0, "0", 1, "1"]) {
+      const result = runChecks([{ checkNode: 18, files, batchSize }]);
+      assert.strictEqual(result.success, false);
+      assert.strictEqual(result.errors[0].file, files[1]);
+      assert.match(result.errors[0].err.message, /ArrayToReversed/);
+    }
+  });
+
   it("identifies browser target errors separately from JavaScript errors", () => {
     const config = {
       checkBrowser: true,
@@ -891,6 +912,17 @@ after(() => {
 });
 
 describe("getESVersionFromBrowserslist", () => {
+  it("uses the resolved browsers even when a path or environment contains legacy", () => {
+    const browserslistQuery = "chrome 120";
+    const expected = getESVersionFromBrowserslist({ browserslistQuery });
+    assert.ok(expected > 5);
+    const browserslistPath = path.join(__dirname, ".browserslistrc-legacy");
+    const options = [{ browserslistEnv: "not-legacy" }, { browserslistPath }];
+    for (const config of options) {
+      assert.equal(getESVersionFromBrowserslist({ ...config, browserslistQuery }), expected);
+    }
+  });
+
   it("should determine ES6+ for modern browsers", () => {
     const esVersion = getESVersionFromBrowserslist({
       browserslistPath: path.join(__dirname, ".browserslistrc-modern"),
