@@ -78,7 +78,7 @@ es-check es6 './dist/**/*.js' --checkFeatures
 
 ### `--checkForPolyfills`
 
-Consider polyfills when checking features (requires --checkFeatures)
+Recognize matching core-js imports and inline polyfills with `--checkFeatures` or `--checkNode`.
 
 ```bash copy
 es-check es2022 './dist/**/*.js' --checkFeatures --checkForPolyfills
@@ -143,6 +143,10 @@ Add `--module` for ES modules.
 The check runs automatically without `--checkFeatures` and respects ignore and polyfill options.
 It exits with code 1 if a detected feature is unsupported or lacks Node.js compatibility data.
 For example, `Promise.withResolvers()` passes on Node.js 26 and fails on Node.js 18.
+
+`--checkNode` allows `typeof Promise.withResolvers` on its own. Calling `Promise.withResolvers()`
+inside that guard still fails on Node.js 18. ES and browser checks keep their existing guard
+behavior, even when combined with `--checkNode`.
 
 ES Check uses [MDN compatibility data](https://github.com/mdn/browser-compat-data).
 It does not execute the bundle or verify Node-specific APIs or dependencies.

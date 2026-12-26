@@ -3,45 +3,28 @@ title: Polyfill Detection
 description: How to detect and handle polyfills with ES Check
 ---
 
-ES Check can help identify when polyfills are needed and detect if they're already present in your code.
-
-## Using checkForPolyfills Option
-
-The `--checkForPolyfills` flag helps identify polyfilled features that might mask ES version incompatibilities:
+Use `--checkForPolyfills` with `--checkFeatures` or `--checkNode` to accept features
+covered by a polyfill in the file being checked.
 
 ```bash copy
-es-check es5 './dist/**/*.js' --checkForPolyfills
+es-check es2021 './dist/**/*.js' --checkFeatures --checkForPolyfills
+es-check --checkNode 14 './dist/**/*.js' --checkForPolyfills
 ```
 
 ## How It Works
 
-When enabled, ES Check will:
+ES Check reads static core-js imports and top-level `require()` calls. Place
+`require()` calls before application code. For example, both checks above accept
+this file because the imported module covers `Object.hasOwn()`.
 
-1. Detect common polyfill patterns
-2. Warn about polyfilled features that exceed your target ES version
-3. Help ensure your code works without polyfills in target environments
-
-## Example
-
-```bash
-# Without polyfill detection
-es-check es5 './dist/app.js'
-# ✓ Passed (but might include polyfills)
-
-# With polyfill detection
-es-check es5 './dist/app.js' --checkForPolyfills
-# ⚠ Warning: Array.prototype.includes polyfilled (ES7 feature)
+```js
+require("core-js/modules/es.object.has-own");
+Object.hasOwn({ name: "Ada" }, "name");
 ```
 
-## Common Polyfills Detected
+Comments, strings, and unrelated imports can't satisfy a polyfill check.
 
-- Array methods (includes, find, findIndex, at, toSorted, toReversed, with)
-- Object methods (assign, entries, values, hasOwn, groupBy)
-- String methods (startsWith, endsWith, includes, replaceAll, matchAll)
-- Promise (any, allSettled, try)
-- Symbol
-- Map/Set
-- Hand-written polyfills such as `Object.fromEntries = ...` or `Object.defineProperty(Array.prototype, "at", ...)`
+## Hand-written polyfills
 
 Define hand-written polyfills as inline functions before other code. `if (!method)` and `method || install` checks are supported. Calls to installer functions, aliases, dynamic keys, and compound assignments are not.
 
@@ -79,8 +62,7 @@ In `.escheckrc`:
   "ecmaVersion": "es2017",
   "files": "./dist/**/*.js",
   "checkFeatures": true,
-  "checkForPolyfills": true,
-  "ignorePolyfillable": "core-js"
+  "checkForPolyfills": true
 }
 ```
 

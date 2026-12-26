@@ -195,7 +195,7 @@ Here's a comprehensive list of all available options:
 | `--looseGlobMatching`         | Doesn't fail if no files are found in some globs/files (default: false)                                                     |
 | `--silent`                    | Silent mode: does not output anything, giving no indication of success or failure other than the exit code (default: false) |
 | `--checkFeatures`             | Check ES features; with `--checkBrowser`, also check support in target browsers (default: false)                            |
-| `--checkForPolyfills`         | Consider polyfills when checking features (only works with --checkFeatures) (default: false)                                |
+| `--checkForPolyfills`         | Recognize polyfills with `--checkFeatures` or `--checkNode` (default: false)                                                |
 | `--ignorePolyfillable [lib]`  | Ignore polyfillable features; optionally specify library (e.g., `core-js`) to limit scope                                   |
 | `--ignore <features>`         | Comma-separated list of features to ignore, e.g., "ErrorCause,TopLevelAwait"                                                |
 | `--ignoreFile <path>`         | Path to JSON file containing features to ignore                                                                             |
@@ -288,6 +288,10 @@ es-check --checkNode 18 './dist/**/*.js'
 A bundle that calls `Promise.withResolvers()` passes that check on Node.js 26 and fails on
 Node.js 18. The error names the file, the feature (`PromiseWithResolvers`), and the required
 release (`22.0.0`). Add `--module` for ES modules.
+
+`--checkNode` allows a probe like `typeof Promise.withResolvers`. If the code calls
+`Promise.withResolvers()` inside that guard, ES Check still checks the call against Node.js.
+ES and browser checks keep their existing guard behavior, even when combined with `--checkNode`.
 
 [Browserslist](https://github.com/browserslist/browserslist#full-list) resolves `22` to the
 latest 22.x release it knows. Use `22.0.0` to check that exact version. For a full version,
@@ -524,11 +528,12 @@ When using polyfills like core-js to add support for modern JavaScript features 
 es-check es2022 './dist/**/*.js' --checkFeatures --checkForPolyfills
 ```
 
-This option tells ES Check to look for common polyfill patterns in your code and avoid flagging features that have been polyfilled. Currently, it supports detection of:
+With `--checkFeatures` or `--checkNode`, ES Check recognizes matching core-js imports
+and inline installations in the file being checked. Put top-level `require()` calls
+before application code. Comments and strings that mention a polyfill have no effect.
 
-- Core-js polyfills (both direct usage and imports)
-- Common polyfill patterns for Array, String, Object, Promise, and RegExp methods
-- Hand-written polyfills such as `Object.fromEntries = ...` or `Object.defineProperty(Array.prototype, "at", ...)`
+For example, `require("core-js/modules/es.object.has-own")` covers `Object.hasOwn()`
+whether or not the call appears inside a `typeof` guard.
 
 Define hand-written polyfills as inline functions before other code. `if (!method)` and `method || install` checks are supported. Calls to installer functions, aliases, dynamic keys, and compound assignments are not.
 

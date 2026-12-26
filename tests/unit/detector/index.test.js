@@ -39,6 +39,140 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
+  it("checks a typeof-guarded call against Node even when the ES and browser checks allow it", () => {
+    const code = 'if (typeof Array.prototype.toSorted === "function") [1].toSorted();';
+    const ast = parse(code, "script");
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const targetBrowsers = [{ name: "chrome", version: "100" }];
+    const check = (version, options) =>
+      detectFeatures(code, version, new Set(), { ast, ...options });
+    assert.throws(() => check(null, { nodeTarget }), { features: ["ArrayToSorted"] });
+    assert.deepStrictEqual(check(13, { targetBrowsers }).unsupportedFeatures, []);
+    assert.deepStrictEqual(check(13, {}).unsupportedFeatures, []);
+  });
+
+  it("limits a guarded call to the Node target when checking multiple targets", () => {
+    const code = 'typeof Promise.withResolvers === "function" && Promise.withResolvers();';
+    const ast = parse(code, "script");
+    const targetBrowsers = [{ name: "chrome", version: "100" }];
+    const check = (version, browsers) => {
+      const nodeTarget = { name: "nodejs", version };
+      return detectFeatures(code, 13, new Set(), { ast, nodeTarget, targetBrowsers: browsers });
+    };
+    assert.strictEqual(check("22.0.0").foundFeatures.PromiseWithResolvers, true);
+    assert.deepStrictEqual(check("22.0.0", targetBrowsers).unsupportedFeatures, []);
+    assert.throws(() => check("18.20.0", targetBrowsers), {
+      browserDetails: {
+        PromiseWithResolvers: [{ name: "nodejs", version: "18.20.0", requiredVersion: "22.0.0" }],
+      },
+    });
+  });
+
+  it("keeps unguarded calls active for every target alongside guarded Node calls", () => {
+    const guarded = 'if (typeof Array.prototype.toSorted === "function") [1].toSorted();';
+    const nodeTarget = { name: "nodejs", version: "22.0.0" };
+    const targetBrowsers = [{ name: "chrome", version: "100" }];
+    for (const code of [guarded + "[2].toSorted();", "[2].toSorted();" + guarded]) {
+      const ast = parse(code, "script");
+      const check = () => detectFeatures(code, 13, new Set(), { ast, nodeTarget, targetBrowsers });
+      assert.throws(check, /ArrayToSorted.*chrome 100 requires 110/);
+    }
+  });
+
+  it("checks guarded global references against Node while allowing typeof probes and local names", () => {
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const check = (code) => {
+      const ast = parse(code, "script");
+      return detectFeatures(code, null, new Set(), { ast, nodeTarget });
+    };
+    const probes = "typeof Temporal; typeof Symbol.dispose; typeof Array.prototype.toSorted;";
+    assert.deepStrictEqual(check(probes).unsupportedFeatures, []);
+    const guarded = 'typeof Temporal !== "undefined" ? Temporal.Now.instant() : null;';
+    assert.deepStrictEqual(
+      check(`function local(Temporal) { ${guarded} }`).unsupportedFeatures,
+      [],
+    );
+    assert.throws(() => check(guarded), { features: ["Temporal"] });
+  });
+
+  it("distinguishes a typeof globalThis probe from a use on Node 10", () => {
+    const nodeTarget = { name: "nodejs", version: "10.24.1" };
+    const check = (code) => detectFeatures(code, null, new Set(), { ast: parse(code), nodeTarget });
+    const probe = check("typeof globalThis;");
+    assert.deepStrictEqual(probe.unsupportedFeatures, []);
+    assert.strictEqual(probe.foundFeatures.globalThis, false);
+    assert.throws(() => check('typeof globalThis !== "undefined" && globalThis;'), {
+      features: ["globalThis"],
+    });
+  });
+
+  it("preserves ES and browser results for globalThis when adding a Node target", () => {
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const targetBrowsers = [{ name: "chrome", version: "60" }];
+    const guarded = 'typeof globalThis !== "undefined" && globalThis;';
+    for (const code of ["typeof globalThis;", guarded]) {
+      const ast = parse(code, "script");
+      const check = (options) => detectFeatures(code, 9, new Set(), { ast, ...options });
+      assert.throws(() => check({}), { features: ["globalThis"] });
+      assert.throws(() => check({ nodeTarget }), { features: ["globalThis"] });
+      assert.throws(() => check({ targetBrowsers }), /globalThis.*chrome 60/);
+      assert.throws(() => check({ targetBrowsers, nodeTarget }), /globalThis.*chrome 60/);
+    }
+  });
+
+  it("checks actual globalThis uses after a probe against every requested target", () => {
+    const nodeTarget = { name: "nodejs", version: "10.24.1" };
+    const check = (code) => detectFeatures(code, 11, new Set(), { ast: parse(code), nodeTarget });
+    assert.deepStrictEqual(check("typeof globalThis;").unsupportedFeatures, []);
+    assert.throws(() => check("typeof globalThis; globalThis.foo;"), /globalThis.*nodejs 10/);
+  });
+
+  it("honors explicit ignores and matching polyfills for guarded calls on Node", () => {
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const call =
+      'if (typeof Uint8Array.prototype.toSorted === "function") new Uint8Array(2).toSorted();';
+    const check = (prefix, ignore = new Set()) => {
+      const code = prefix + call;
+      const ast = parse(code, "script");
+      return detectFeatures(code, null, ignore, { ast, nodeTarget, checkForPolyfills: true });
+    };
+    assert.deepStrictEqual(check("", new Set(["ArrayToSorted"])).unsupportedFeatures, []);
+    assert.throws(() => check("Array.prototype.toSorted = function () {};"), {
+      features: ["ArrayToSorted"],
+    });
+    const matched = check("Uint8Array.prototype.toSorted = function () {};");
+    assert.deepStrictEqual(matched.unsupportedFeatures, []);
+  });
+
+  it("requires a matching import for a typeof-guarded Node call with core-js", () => {
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const check = (method) => {
+      const code = `
+        require("core-js/modules/es.array.${method}");
+        if (typeof Array.prototype.toSorted === "function") [1].toSorted();
+      `;
+      const ast = parse(code, "script");
+      return detectFeatures(code, null, new Set(), { ast, nodeTarget, checkForPolyfills: true });
+    };
+    assert.throws(() => check("find-last"), { features: ["ArrayToSorted"] });
+    assert.deepStrictEqual(check("to-sorted").unsupportedFeatures, []);
+  });
+
+  it("keeps guarded Node receivers separate from polyfilled ES receivers", () => {
+    const code = `
+      Array.prototype.toSorted = function () {};
+      [1].toSorted();
+      if (typeof Uint8Array.prototype.toSorted === "function") new Uint8Array(2).toSorted();
+    `;
+    const ast = parse(code, "script");
+    const check = (version) => {
+      const nodeTarget = { name: "nodejs", version };
+      return detectFeatures(code, 13, new Set(), { ast, nodeTarget, checkForPolyfills: true });
+    };
+    assert.deepStrictEqual(check("22.0.0").unsupportedFeatures, []);
+    assert.throws(() => check("18.20.0"), /ArrayToSorted.*nodejs 18/);
+  });
+
   it("requires Node 23 for duplicate capture names in different alternatives", () => {
     const code = "/(?<year>[0-9]{4})-|(?<year>[0-9]{2})/;";
     const ast = parse(code, "script");
@@ -50,6 +184,19 @@ describe("detectFeatures / Basic functionality", () => {
     assert.deepStrictEqual(check("23.0.0").unsupportedFeatures, []);
   });
 
+  it("accepts a custom .at() on a reassigned variable in a closure on Node 14", () => {
+    const code = `
+      let ids = [1];
+      const read = () => ids.at(0);
+      ids = { at() { return 1; } };
+      read();
+    `;
+    const ast = parse(code, "script");
+    const nodeTarget = { name: "nodejs", version: "14.21.3" };
+    const result = detectFeatures(code, null, new Set(), { ast, nodeTarget });
+    assert.strictEqual(result.foundFeatures.ArrayPrototypeAt, false);
+  });
+
   it("requires Node 22 for union on a Set regardless of the variable name", () => {
     const code = "const ids = new Set(); ids.union(new Set());";
     const ast = parse(code, "script");
@@ -59,6 +206,19 @@ describe("detectFeatures / Basic functionality", () => {
     };
     assert.throws(() => check("20.19.4"), /SetUnion.*requires 22\.0\.0/);
     assert.deepStrictEqual(check("22.0.0").unsupportedFeatures, []);
+  });
+
+  it("does not treat a custom union call as native after a later Set assignment", () => {
+    const code = `
+      let ids = { union() { return []; } };
+      const merge = () => ids.union([]);
+      merge();
+      ids = new Set();
+    `;
+    const ast = parse(code, "script");
+    const nodeTarget = { name: "nodejs", version: "20.19.4" };
+    const result = detectFeatures(code, null, new Set(), { ast, nodeTarget });
+    assert.strictEqual(result.foundFeatures.SetUnion, false);
   });
 
   it("requires Node 14.8 only when a for-await loop runs at module level", () => {
@@ -647,6 +807,66 @@ describe("detectFeatures / Basic functionality", () => {
 });
 
 describe("detectFeatures / detectPolyfills", () => {
+  const call = 'Object.hasOwn({}, "x");';
+  const guarded = 'if (typeof Object.hasOwn === "function") ' + call;
+  const nodeTarget = { name: "nodejs", version: "14.21.3" };
+  const check = (code) => {
+    const ast = parse(code, "module");
+    return detectFeatures(code, null, new Set(), { ast, checkForPolyfills: true, nodeTarget });
+  };
+
+  [
+    "/* polyfill */",
+    '// require("core-js/modules/es.object.has-own");',
+    '/* import "core-js/modules/es.object.has-own"; */',
+    `const example = 'require("core-js/modules/es.object.has-own")';`,
+    'require("core-js/modules/es.array.find-last");',
+    'function require() {} require("core-js/modules/es.object.has-own");',
+    'if (flag) require("core-js/modules/es.object.has-own");',
+  ].forEach((prefix) => {
+    it(`requires a real Object.hasOwn polyfill after ${prefix}`, () => {
+      for (const use of [call, guarded]) {
+        assert.throws(() => check(prefix + "\n" + use), { features: ["ObjectHasOwn"] });
+      }
+    });
+  });
+
+  [
+    'import "core-js/modules/es.object.has-own.js";',
+    'require("core-js/modules/es.object.has-own");',
+    'const shim = require("core-js/actual/object/has-own");',
+    "Object.hasOwn = function () {};",
+  ].forEach((prefix) => {
+    it(`accepts guarded and direct calls after ${prefix}`, () => {
+      for (const use of [call, guarded]) {
+        assert.deepStrictEqual(check(prefix + use).unsupportedFeatures, []);
+      }
+    });
+  });
+
+  it("keeps the ES check active when a comment mentions a polyfill", () => {
+    const code = "/* polyfill */ " + call;
+    const ast = parse(code, "script");
+    const options = { ast, checkForPolyfills: true };
+    assert.throws(() => detectFeatures(code, 12, new Set(), options), {
+      features: ["ObjectHasOwn"],
+    });
+  });
+
+  it("rejects a require after the unsupported call", () => {
+    const code = call + 'require("core-js/modules/es.object.has-own");';
+    assert.throws(() => check(code), { features: ["ObjectHasOwn"] });
+  });
+
+  it("accepts a matching array polyfill on a local variable with or without a guard", () => {
+    const prefix = 'require("core-js/modules/es.array.at");';
+    const guard = 'if (typeof Array.prototype.at === "function")';
+    for (const condition of ["", guard]) {
+      const code = prefix + `function read() { const ids = [1]; ${condition} return ids.at(0); }`;
+      assert.strictEqual(check(code).foundFeatures.ArrayPrototypeAt, true);
+    }
+  });
+
   it("should detect polyfills when checkForPolyfills is enabled", () => {
     const code = `
         import 'core-js/modules/es.array.to-sorted';

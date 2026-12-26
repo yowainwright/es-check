@@ -1171,10 +1171,60 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.ArrayPrototypeAt, true);
   });
 
-  it("should detect ArrayPrototypeAt for identifier .at() call with numeric arg", () => {
-    const ast = parse("const arr = [1]; arr.at(0);");
+  it("identifies Array.prototype.at by the receiver regardless of variable name", () => {
+    for (const name of ["items", "ids"]) {
+      const array = parse(`const ${name} = [1]; ${name}.at(0);`);
+      const custom = parse(`const ${name} = { at() {} }; ${name}.at(0);`);
+      assert.strictEqual(detectFeaturesFromAST(array).ArrayPrototypeAt, true);
+      assert.strictEqual(detectFeaturesFromAST(custom).ArrayPrototypeAt, false);
+    }
+  });
+
+  it("detects .at() on captured const arrays and arrays assigned inside the function", () => {
+    const cases = [
+      "const ids = [1]; const read = () => ids.at(0); read();",
+      "function read() { let ids = [1]; return ids.at(0); }",
+      "let ids; function read() { ids = [1]; return ids.at(0); }",
+      "let ids = []; function read() { if (a) ids = [1]; else ids = [2]; return ids.at(0); }",
+    ];
+    cases.forEach((code) => {
+      assert.strictEqual(detectFeaturesFromAST(parse(code)).ArrayPrototypeAt, true, code);
+    });
+  });
+
+  it("does not infer an array from a copy of a reassigned variable in a closure", () => {
+    const ast = parse(`
+      let ids;
+      if (a) ids = [1]; else ids = [2];
+      const read = () => { const copy = ids; return copy.at(0); };
+      ids = custom;
+      read();
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false);
+  });
+
+  it("keeps iterator and Set checks unchanged for a captured array", () => {
+    const ast = parse(`
+      let mySet = [1];
+      const read = () => mySet.values().map(fn);
+      const combine = () => mySet.union(other);
+    `);
     const result = detectFeaturesFromAST(ast);
-    assert.strictEqual(result.ArrayPrototypeAt, true);
+    assert.strictEqual(result.IteratorMap, true);
+    assert.strictEqual(result.SetUnion, false);
+  });
+
+  it("treats a captured var as unknown even when an outer const has the same name", () => {
+    const ast = parse(`
+      const ids = [1];
+      function run() {
+        var ids = [2];
+        const read = () => ids.slice().at(0);
+        ids = custom;
+        return read();
+      }
+    `);
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false);
   });
 
   it("should not detect ArrayPrototypeAt for custom object .at() with no args (#387)", () => {
@@ -1190,7 +1240,7 @@ describe("detectFeaturesFromAST()", () => {
   });
 
   it("should detect ArrayPrototypeAt for .at() with negative numeric arg", () => {
-    const ast = parse("arr.at(-1);");
+    const ast = parse("const arr = [1]; arr.at(-1);");
     const result = detectFeaturesFromAST(ast);
     assert.strictEqual(result.ArrayPrototypeAt, true);
   });

@@ -122,7 +122,7 @@ Understanding what impacts performance helps you optimize:
 | Factor                | Performance Impact               | Solution                                  |
 | --------------------- | -------------------------------- | ----------------------------------------- |
 | `--checkFeatures`     | High - Full AST traversal        | Only use when feature detection is needed |
-| `--checkForPolyfills` | High - Regex pattern matching    | Use only when polyfills are present       |
+| `--checkForPolyfills` | Import and installation checks   | Use only when polyfills are present       |
 | Broad glob patterns   | Medium - File system scanning    | Use specific paths when possible          |
 | `--verbose` logging   | Low - Console output             | Use `--silent` in CI/CD                   |
 | Small batch sizes     | Medium - Reduced parallelism     | Use `--batchSize 0` for small codebases   |

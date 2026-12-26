@@ -92,6 +92,20 @@ try {
   );
   assert.match(checkSeparators("12.5.0"), /Node\.js 12\.5\.0/);
 
+  const guarded = 'if (typeof Promise.withResolvers === "function") Promise.withResolvers();';
+  fs.writeFileSync(featureFile, guarded);
+  const node18 = [esCheckPath, "--checkNode", "18", featureFile];
+  assert.throws(
+    () => execFileSync(process.execPath, node18, cliOptions),
+    (error) => error.status === 1 && /PromiseWithResolvers.*requires 22\.0\.0/.test(error.stdout),
+  );
+  execFileSync(process.execPath, node18.concat("--ignore=PromiseWithResolvers"), cliOptions);
+  execFileSync(
+    process.execPath,
+    [esCheckPath, "es2022", featureFile, "--checkFeatures"],
+    cliOptions,
+  );
+
   const nodeConfig = { checkNode: "20.9.0", files: [featureFile], module: true };
   fs.writeFileSync(featureConfig, JSON.stringify(nodeConfig));
   fs.writeFileSync(featureFile, 'import "x" with {type: "json"};');
