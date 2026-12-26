@@ -17,6 +17,62 @@ function cleanupTestDir() {
 }
 
 describe("Node API Tests", () => {
+  test("runChecks checks array .at() regardless of the index expression", () => {
+    const file = path.join(testDir, "array-index.js");
+    fs.writeFileSync(file, "function read(i) { return [1].at(i); }");
+    const targets = [
+      { ecmaVersion: "es2021", checkFeatures: true },
+      { checkBrowser: true, browserslistQuery: "chrome 91", checkFeatures: true },
+      { checkNode: 14 },
+    ];
+    for (const target of targets) {
+      const result = runChecks([{ files: [file], ...target }]);
+      assert.deepStrictEqual(
+        result.errors.map(({ err }) => err.features),
+        [["ArrayPrototypeAt"]],
+      );
+    }
+  });
+
+  test("runChecks enforces .at() support on local const arrays for ES and Node targets", () => {
+    const file = path.join(testDir, "local-const.js");
+    fs.writeFileSync(file, "function last() { const items = [1]; return items.at(-1); } last();");
+    const check = (target) => runChecks([{ files: [file], ...target }]);
+    const es2021 = check({ ecmaVersion: "es2021", checkFeatures: true });
+    const node14 = check({ checkNode: 14 });
+    [es2021, node14].forEach((result) => {
+      assert.strictEqual(result.success, false);
+      assert.deepStrictEqual(result.errors[0].err.features, ["ArrayPrototypeAt"]);
+    });
+    assert.strictEqual(check({ ecmaVersion: "es2022", checkFeatures: true }).success, true);
+    assert.strictEqual(check({ checkNode: "16.6.0" }).success, true);
+  });
+
+  const ambiguousCalls = [
+    "const foo = { at() {} }; foo.at(); foo.at(-1);",
+    "function last(...items) { return items.at(-1); } last(1);",
+    "const items = [1]; const copy = items; copy.at(-1);",
+    "let arr = [1]; function last() { arr = custom; return arr.at(-1); }",
+    "function last() { return arr.at(-1); } const arr = [1]; last();",
+    "let mySet = []; const merge = () => mySet.union(new Set()); mySet = new Set(); merge();",
+    "let ids = []; function replace() { ids = new Set(); } replace(); ids.union(other);",
+    "let it = ''; it ||= [].values(); it.map(fn);",
+    "let cache; (cache = new Map(), use)(cache.getOrInsert(key, value));",
+    "function* gen() { yield 1; } gen().take(1);",
+  ];
+
+  ambiguousCalls.forEach((code, index) => {
+    test(`runChecks skips ambiguous calls: ${code}`, () => {
+      const file = path.join(testDir, `ambiguous-${index}.js`);
+      fs.writeFileSync(file, code);
+      const files = [file];
+      const es = runChecks([{ files, ecmaVersion: "es2021", checkFeatures: true }]);
+      const node = runChecks([{ files, checkNode: 16 }]);
+      assert.deepStrictEqual(es, { success: true, errors: [] });
+      assert.deepStrictEqual(node, { success: true, errors: [] });
+    });
+  });
+
   test("checkNode checks every file against the requested release without an ES target", () => {
     const files = ["tests/fixtures/es2020.js", "tests/fixtures/es15.js"];
     const accepted = runChecks([{ checkNode: 22, files }]);
@@ -118,16 +174,12 @@ describe("Node API Tests", () => {
   });
 
   const iteratorCases = [
-    [
-      "[1, 2].sort().reverse().fill(0).copyWithin(0, 1).splice(0, 1).values().map(fn);",
-      "IteratorMap",
-    ],
+    ["[1, 2].values().map(fn);", "IteratorMap"],
     ["Array(3).values().map(fn);", "IteratorMap"],
     ["String(value).matchAll(pattern).map(fn);", "IteratorMap"],
-    ["let it = ''; it ||= [].values(); it.map(fn);", "IteratorMap"],
     ["Iterator.from([]);", "IteratorFrom"],
     ["const it = [1].values(); it.map(fn);", "IteratorMap"],
-    ["function* gen() { yield 1; } gen().take(1);", "IteratorTake"],
+    ["Iterator.from(items).take(1);", "IteratorTake"],
     ["new Map().values().filter(fn);", "IteratorFilter"],
   ];
 
@@ -230,12 +282,8 @@ describe("Node API Tests", () => {
     ["ArrayFromAsync", 17, "try {} catch ({items = Array.fromAsync([])}) {}"],
     ["ArrayFromAsync", 17, "tag`${Array.fromAsync([])}`;"],
     ["ArrayFromAsync", 17, 'Array["fromAsync"]([]);'],
-    ["MapGetOrInsert", 17, "let cache; (cache = new Map(), use)(cache.getOrInsert(key, value));"],
-    [
-      "MapGetOrInsert",
-      17,
-      "let cache; for (; (cache = new Map(), running); cache = custom) {} cache.getOrInsert(key, value);",
-    ],
+    ["MapGetOrInsert", 17, "const cache = new Map(); cache.getOrInsert(key, value);"],
+    ["MapGetOrInsert", 17, "new WeakMap().getOrInsert(key, value);"],
   ];
 
   featureCases.forEach(([feature, minVersion, code], index) => {

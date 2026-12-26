@@ -21,6 +21,13 @@ Less is more.
 - If the default path is unclear, ask one precise question instead of listing options.
 - If the user pushes back, use a short grill: 2 focused questions max.
 
+## Feature Detection Limits
+
+- Match built-ins directly in the Acorn AST. For a variable, inspect at most one `const` initializer in the same lexical scope. If the built-in is still ambiguous, skip the match.
+- Do not use type inference or control-flow analysis. Stop at aliases, mutable bindings, reassignments, user-defined function calls, and function boundaries.
+- Do not guess from variable names or argument values. A `typeof` probe does not exempt a call inside the guard from target checks.
+- Never flag a custom method just because it shares a name with a built-in.
+
 ## Core Defaults
 
 - Use `acorn` AST traversal for syntax and feature detection.
@@ -44,10 +51,10 @@ Less is more.
 - Keep generated browser-support data in `lib/constants/browserslist/support/index.js`.
 - Keep browser generator inputs in `lib/constants/browserslist/constants.js` as literal data declarations and exports.
 - Keep polyfill mappings, patterns, and feature-set constants together in `lib/constants/polyfills.js`.
-- Keep shared receiver-name sets and constants exports in `lib/constants/index.js`.
+- Keep shared constants and exports in `lib/constants/index.js`.
 - Keep CLI argument parsing and command flow in `lib/cli/index.js` and CLI data in `lib/constants/cli.js`.
-- Keep AST lookup tables in `lib/constants/ast.js`. In `lib/detector/index.js`, check targets, polyfills, installed properties and resource declarations. Keep shared AST, scope, branch and `typeof` guard helpers in `lib/detector/utils.js`.
-- Keep feature traversal and receiver updates in `lib/features/index.js`. Keep feature matching and receiver type inference in `lib/features/utils.js`.
+- Keep AST lookup tables in `lib/constants/ast.js`. In `lib/detector/index.js`, check targets, polyfills, installed properties and resource declarations. Keep shared AST and scope helpers in `lib/detector/utils.js`.
+- Keep feature traversal in `lib/features/index.js` and feature matching in `lib/features/utils.js`.
 - Mirror source paths in `tests/unit/`, using `index.test.js` for each source `index.js`.
 - Do not nest `describe` blocks. Keep suites at one level and name each suite for the behavior it tests.
 - Before adding or renaming a path, run `fs-lint check -- <path>`.

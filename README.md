@@ -86,11 +86,14 @@ ES2025 feature checks include import attributes, dynamic import options, and Reg
 modifiers. Modifier detection covers RegExp literals; strings passed to the `RegExp`
 constructor are not parsed as regular expression source.
 
+ES Check recognizes built-in methods directly or through one `const` declaration in
+the same scope. For example, it checks `[1].at(i)` and `const items = [1]; items.at(i)`.
+It skips ambiguous calls and does not follow aliases, reassignments, or values across
+function boundaries.
+
 Iterator helper checks cover `Iterator.from` and the eleven ES2025 prototype methods.
-Receivers are inferred from known built-in iterator factories, synchronous generators,
-and their aliases or helper chains. Unknown receivers and user-defined factory returns
-are left unclassified. This analysis assumes built-in factory and prototype methods
-have not been replaced.
+For `Iterator.from(items).map(fn).take(2)`, ES Check identifies `from` and `map`.
+It skips `take` because that would require inferring what `map` returns.
 
 ES2026 coverage follows the seven additions in the
 [TC39 finished proposals](https://github.com/tc39/proposals/blob/main/finished-proposals.md):
@@ -127,13 +130,10 @@ also checked in syntax-only mode. Browser feature checks use generated MDN data
 when all targets have data, with the edition baseline as a fallback. No ES2027
 browser-wide baseline is assumed.
 
-Detection retains the existing scope and receiver-inference limits: dynamic keys,
-unknown receivers, and built-ins reached through global-object properties or
-untracked aliases are not inferred. Temporal is checked as a global API, rather
-than tracking compatibility of each Temporal member. Core-js exclusions and
-explicit imports apply only to mapped APIs; resource-management syntax cannot be
-polyfilled. Data comes from the installed `@mdn/browser-compat-data` and
-`core-js-compat` packages; no network request is made at runtime.
+ES Check treats Temporal as a global API. Core-js exclusions and explicit imports
+apply only to mapped APIs. Resource-management syntax cannot be polyfilled.
+Compatibility data comes from the installed `@mdn/browser-compat-data` and
+`core-js-compat` packages. ES Check makes no network requests at runtime.
 
 ---
 
@@ -289,9 +289,8 @@ A bundle that calls `Promise.withResolvers()` passes that check on Node.js 26 an
 Node.js 18. The error names the file, the feature (`PromiseWithResolvers`), and the required
 release (`22.0.0`). Add `--module` for ES modules.
 
-`--checkNode` allows a probe like `typeof Promise.withResolvers`. If the code calls
-`Promise.withResolvers()` inside that guard, ES Check still checks the call against Node.js.
-ES and browser checks keep their existing guard behavior, even when combined with `--checkNode`.
+ES Check allows a probe like `typeof Promise.withResolvers`. It checks a call to
+`Promise.withResolvers()` inside the guard against every requested ES, browser, and Node.js target.
 
 [Browserslist](https://github.com/browserslist/browserslist#full-list) resolves `22` to the
 latest 22.x release it knows. Use `22.0.0` to check that exact version. For a full version,
@@ -530,14 +529,15 @@ es-check es2022 './dist/**/*.js' --checkFeatures --checkForPolyfills
 
 With `--checkFeatures` or `--checkNode`, ES Check recognizes matching core-js imports
 and inline installations in the file being checked. Put top-level `require()` calls
-before application code. Comments and strings that mention a polyfill have no effect.
+before application code, including destructuring declarations. Comments and strings
+that mention a polyfill have no effect.
 
 For example, `require("core-js/modules/es.object.has-own")` covers `Object.hasOwn()`
 whether or not the call appears inside a `typeof` guard.
 
 Define hand-written polyfills as inline functions before other code. `if (!method)` and `method || install` checks are supported. Calls to installer functions, aliases, dynamic keys, and compound assignments are not.
 
-Prototype polyfills cover the known receiver types whose prototypes are patched. An Array polyfill does not cover TypedArray methods; unclassified array-method receivers retain compatibility errors.
+Prototype polyfills cover only the prototypes they patch. An Array polyfill does not cover TypedArray methods.
 
 For methods shared by Map and WeakMap, patch both prototypes. ES Check detects installation patterns; it does not verify that a polyfill works.
 

@@ -7,8 +7,6 @@ const {
   createBlockScope,
   getGlobalReferenceName,
   getMemberPath,
-  getStaticReferenceKey,
-  getTypeofGuardNames,
   isDeclared,
   isIdentifierReference,
   visitChildNodes,
@@ -21,14 +19,6 @@ test("a prototype call refers to the global only when it is the root object", ()
   const info = { object: "Array" };
   assert.equal(getGlobalReferenceName(body[0].expression, info), "Array");
   assert.equal(getGlobalReferenceName(body[1].expression, info), null);
-});
-
-test("a truthy branch guards Promise only when the typeof check must pass", () => {
-  const check = 'typeof Promise !== "undefined"';
-  const code = `skip ? false : ${check}; skip ? true : ${check}; skip ?? ${check};`;
-  const { body } = parse(code, options);
-  const guarded = body.map(({ expression }) => getTypeofGuardNames(expression, true));
-  assert.deepEqual(guarded, [new Set(["Promise"]), new Set(), new Set()]);
 });
 
 test("var is visible outside a block while let stays inside it", () => {
@@ -57,10 +47,9 @@ test("static keys distinguish a dotted property name from a nested path", () => 
   const { body } = parse('a["b.c"]; a.b.c; a[key];', options);
   const [dotted, nested, dynamic] = body.map((statement) => statement.expression);
 
-  assert.notEqual(getStaticReferenceKey(dotted), getStaticReferenceKey(nested));
-  assert.equal(getStaticReferenceKey(dynamic), null);
-  assert.equal(getMemberPath(dotted), null);
   assert.equal(getMemberPath(nested), "a.b.c");
+  assert.equal(getMemberPath(dynamic), null);
+  assert.equal(getMemberPath(dotted), null);
 });
 
 test("only computed member names count as identifier references", () => {

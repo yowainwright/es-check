@@ -39,7 +39,7 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
-  it("checks a typeof-guarded call against Node even when the ES and browser checks allow it", () => {
+  it("checks a typeof-guarded call against ES, browser and Node targets", () => {
     const code = 'if (typeof Array.prototype.toSorted === "function") [1].toSorted();';
     const ast = parse(code, "script");
     const nodeTarget = { name: "nodejs", version: "18.20.0" };
@@ -47,23 +47,22 @@ describe("detectFeatures / Basic functionality", () => {
     const check = (version, options) =>
       detectFeatures(code, version, new Set(), { ast, ...options });
     assert.throws(() => check(null, { nodeTarget }), { features: ["ArrayToSorted"] });
-    assert.deepStrictEqual(check(13, { targetBrowsers }).unsupportedFeatures, []);
-    assert.deepStrictEqual(check(13, {}).unsupportedFeatures, []);
+    assert.throws(() => check(13, { targetBrowsers }), /ArrayToSorted.*chrome 100/);
+    assert.throws(() => check(13, {}), { features: ["ArrayToSorted"] });
   });
 
-  it("limits a guarded call to the Node target when checking multiple targets", () => {
+  it("reports every unsupported target for the same guarded call", () => {
     const code = 'typeof Promise.withResolvers === "function" && Promise.withResolvers();';
     const ast = parse(code, "script");
     const targetBrowsers = [{ name: "chrome", version: "100" }];
-    const check = (version, browsers) => {
-      const nodeTarget = { name: "nodejs", version };
-      return detectFeatures(code, 13, new Set(), { ast, nodeTarget, targetBrowsers: browsers });
-    };
-    assert.strictEqual(check("22.0.0").foundFeatures.PromiseWithResolvers, true);
-    assert.deepStrictEqual(check("22.0.0", targetBrowsers).unsupportedFeatures, []);
-    assert.throws(() => check("18.20.0", targetBrowsers), {
+    const nodeTarget = { name: "nodejs", version: "18.20.0" };
+    const check = () => detectFeatures(code, 13, new Set(), { ast, nodeTarget, targetBrowsers });
+    assert.throws(check, {
       browserDetails: {
-        PromiseWithResolvers: [{ name: "nodejs", version: "18.20.0", requiredVersion: "22.0.0" }],
+        PromiseWithResolvers: [
+          { name: "chrome", version: "100", requiredVersion: "119" },
+          { name: "nodejs", version: "18.20.0", requiredVersion: "22.0.0" },
+        ],
       },
     });
   });
@@ -106,17 +105,19 @@ describe("detectFeatures / Basic functionality", () => {
     });
   });
 
-  it("preserves ES and browser results for globalThis when adding a Node target", () => {
+  it("allows a globalThis probe but checks a guarded use across targets", () => {
     const nodeTarget = { name: "nodejs", version: "18.20.0" };
     const targetBrowsers = [{ name: "chrome", version: "60" }];
     const guarded = 'typeof globalThis !== "undefined" && globalThis;';
-    for (const code of ["typeof globalThis;", guarded]) {
-      const ast = parse(code, "script");
-      const check = (options) => detectFeatures(code, 9, new Set(), { ast, ...options });
-      assert.throws(() => check({}), { features: ["globalThis"] });
-      assert.throws(() => check({ nodeTarget }), { features: ["globalThis"] });
-      assert.throws(() => check({ targetBrowsers }), /globalThis.*chrome 60/);
-      assert.throws(() => check({ targetBrowsers, nodeTarget }), /globalThis.*chrome 60/);
+    for (const targets of [
+      {},
+      { nodeTarget },
+      { targetBrowsers },
+      { targetBrowsers, nodeTarget },
+    ]) {
+      const check = (code) => detectFeatures(code, 9, new Set(), { ast: parse(code), ...targets });
+      assert.strictEqual(check("typeof globalThis;").foundFeatures.globalThis, false);
+      assert.throws(() => check(guarded), { features: ["globalThis"] });
     }
   });
 
@@ -158,7 +159,7 @@ describe("detectFeatures / Basic functionality", () => {
     assert.deepStrictEqual(check("to-sorted").unsupportedFeatures, []);
   });
 
-  it("keeps guarded Node receivers separate from polyfilled ES receivers", () => {
+  it("checks guarded typed array calls even with a polyfill for ordinary arrays", () => {
     const code = `
       Array.prototype.toSorted = function () {};
       [1].toSorted();
@@ -169,7 +170,7 @@ describe("detectFeatures / Basic functionality", () => {
       const nodeTarget = { name: "nodejs", version };
       return detectFeatures(code, 13, new Set(), { ast, nodeTarget, checkForPolyfills: true });
     };
-    assert.deepStrictEqual(check("22.0.0").unsupportedFeatures, []);
+    assert.throws(() => check("22.0.0"), { features: ["ArrayToSorted"] });
     assert.throws(() => check("18.20.0"), /ArrayToSorted.*nodejs 18/);
   });
 
@@ -345,77 +346,19 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
-  it("should allow assigned global references", () => {
-    const code = `
-        Proxy = function(target) {
-          return target;
-        };
-        new Proxy(target, handler);
-      `;
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Proxy, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for an assigned global polyfill");
-    }
-  });
-
-  it("should allow sequence-assigned global references", () => {
-    const code = "(Proxy = function() {}), new Proxy(target, handler);";
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Proxy, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a sequence-assigned global polyfill");
-    }
-  });
-
-  it("should allow block-assigned global references", () => {
-    const code = "{ Proxy = function() {}; } new Proxy(target, handler);";
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Proxy, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a block-assigned global polyfill");
-    }
-  });
-
-  it("should not report array-destructured global references", () => {
-    const code = "[Proxy] = shims; new Proxy(target, handler);";
-
-    const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-      ast: parse(code, "script"),
+  [
+    "Proxy = shim; new Proxy(target, handler);",
+    "(Proxy = shim), new Proxy(target, handler);",
+    "{ Proxy = shim; } new Proxy(target, handler);",
+    "[Proxy] = shims; new Proxy(target, handler);",
+    "({ Proxy } = shims); new Proxy(target, handler);",
+    "try { Proxy = shim; } finally {} new Proxy(target, handler);",
+    "for (Proxy = shim; flag;) new Proxy(target, handler);",
+  ].forEach((code) => {
+    it(`checks global calls after assignments: ${code}`, () => {
+      const ast = parse(code, "script");
+      assert.throws(() => detectFeatures(code, 5, new Set(), { ast }), /Proxy/);
     });
-
-    assert.strictEqual(foundFeatures.Proxy, false);
-    assert.strictEqual(unsupportedFeatures.includes("Proxy"), false);
-  });
-
-  it("should not report object-destructured global references", () => {
-    const code = "({ Proxy } = shims); new Proxy(target, handler);";
-
-    assert.throws(
-      () => detectFeatures(code, 5, new Set(), { ast: parse(code, "script") }),
-      (error) => {
-        assert.strictEqual(error.features.includes("Proxy"), false);
-        return error.features.includes("Destructuring");
-      },
-    );
   });
 
   it("should report unsupported globals before later assignments", () => {
@@ -434,36 +377,6 @@ describe("detectFeatures / Basic functionality", () => {
       () => detectFeatures(code, 5, new Set(), { ast: parse(code, "script") }),
       (error) => error.features.includes("Proxy"),
     );
-  });
-
-  it("should allow try-assigned global references", () => {
-    const code = "try { Proxy = function() {}; } finally {} new Proxy(target, handler);";
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Proxy, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a try-assigned global polyfill");
-    }
-  });
-
-  it("should allow for-init-assigned globals in loop bodies", () => {
-    const code = "for (Proxy = function() {}; ready; tick()) { new Proxy(target, handler); }";
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Proxy, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a for-init-assigned global polyfill");
-    }
   });
 
   it("should report unsupported globals with conditional assignments", () => {
@@ -508,59 +421,15 @@ describe("detectFeatures / Basic functionality", () => {
     }
   });
 
-  it("should allow Babel typeof helper guards", () => {
-    const code = `
-        function _typeof(obj) {
-          "@babel/helpers - typeof";
-          return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator
-            ? function(obj) { return typeof obj; }
-            : function(obj) {
-              return obj && "function" == typeof Symbol && obj.constructor === Symbol
-                && obj !== Symbol.prototype ? "symbol" : typeof obj;
-            }, _typeof(obj);
-        }
-      `;
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Symbol, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for Babel typeof helper guards");
-    }
-  });
-
-  it("should allow regenerator typeof ternary guards", () => {
-    const code = 'var $Symbol = typeof Symbol === "function" ? Symbol : {};';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Symbol, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for regenerator typeof ternary guards");
-    }
-  });
-
-  it("should allow if-statement typeof global guards", () => {
-    const code = 'if (typeof Reflect !== "undefined") { Reflect.get(a, b); }';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for if-statement typeof global guards");
-    }
+  [
+    ["Symbol", 'typeof Symbol === "function" && typeof Symbol.iterator === "symbol";'],
+    ["Reflect", 'typeof Reflect === "undefined" ? null : Reflect.get(a, b);'],
+    ["Reflect", 'if (typeof Reflect !== "undefined") { Reflect.get(a, b); }'],
+  ].forEach(([feature, code]) => {
+    it(`checks globals used inside a guard: ${code}`, () => {
+      const ast = parse(code, "script");
+      assert.throws(() => detectFeatures(code, 5, new Set(), { ast }), { features: [feature] });
+    });
   });
 
   [
@@ -578,31 +447,31 @@ describe("detectFeatures / Basic functionality", () => {
     });
   });
 
-  it("should allow member typeof guards", () => {
+  it("distinguishes an unknown method from a static call inside a guard", () => {
     const code = `
       export const b = (s) => typeof String.prototype.isWellFormed === "function" ? s.isWellFormed() : true;
       export const c = (x) => typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(x) : null;
     `;
-
-    const { unsupportedFeatures } = detectFeatures(code, 13, new Set(), {
-      ast: parse(code, "module"),
+    const ast = parse(code, "module");
+    assert.throws(() => detectFeatures(code, 13, new Set(), { ast }), {
+      features: ["Uint8ArrayFromBase64"],
     });
-
-    assert.deepStrictEqual(unsupportedFeatures, []);
   });
 
-  it("accepts a guarded template literal on ES2017", () => {
+  it("checks a guarded template literal on ES2017", () => {
     const code =
       'if (typeof String.prototype.isWellFormed === "function") `hello ${name}`.isWellFormed();';
-    const result = detectFeatures(code, 8, new Set(), { ast: parse(code, "script") });
-    assert.deepStrictEqual(result.unsupportedFeatures, []);
+    const ast = parse(code, "script");
+    assert.throws(() => detectFeatures(code, 8, new Set(), { ast }), {
+      features: ["StringIsWellFormed"],
+    });
   });
 
   it("still checks the factory inside a guarded Promise call", () => {
     const code =
       'if (typeof Promise.prototype.finally === "function") Array.fromAsync(xs).finally(cleanup);';
     const check = () => detectFeatures(code, 8, new Set(), { ast: parse(code, "script") });
-    assert.throws(check, { features: ["ArrayFromAsync"] });
+    assert.throws(check, { features: ["PromiseFinally", "ArrayFromAsync"] });
   });
 
   [
@@ -626,23 +495,24 @@ describe("detectFeatures / Basic functionality", () => {
   ].forEach(([version, builtin, method, call, feature]) => {
     const guard = `typeof ${builtin}.prototype.${method} === "function"`;
 
-    it(`accepts a guarded ${call}`, () => {
+    it(`checks a guarded ${call}`, () => {
       const code = `if (${guard}) ${call};`;
-      const result = detectFeatures(code, version, new Set(), {
-        ast: parse(code, "script"),
+      const ast = parse(code, "script");
+      assert.throws(() => detectFeatures(code, version, new Set(), { ast }), {
+        features: [feature],
       });
-      assert.deepStrictEqual(result.unsupportedFeatures, []);
     });
 
-    it(`reports ${call} when ${builtin} is shadowed inside the guard`, () => {
+    it(`skips ${call} when ${builtin} is shadowed inside the guard`, () => {
       const code = `if (${guard}) { const ${builtin} = other; ${call}; }`;
-      const check = () => detectFeatures(code, version, new Set(), { ast: parse(code, "script") });
-      assert.throws(check, { features: [feature] });
+      const ast = parse(code, "script");
+      const result = detectFeatures(code, version, new Set(), { ast });
+      assert.strictEqual(result.foundFeatures[feature], false);
     });
   });
 
   it("should report member features outside typeof guards", () => {
-    const code = 'typeof String.prototype.isWellFormed === "function"; s.isWellFormed();';
+    const code = 'typeof String.prototype.isWellFormed === "function"; "hello".isWellFormed();';
 
     assert.throws(
       () => detectFeatures(code, 13, new Set(), { ast: parse(code, "script") }),
@@ -650,7 +520,7 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
-  it("reports a captured array replaced by a typed array before the call", () => {
+  it("skips a mutable binding reassigned across a function boundary", () => {
     const code = `
       let data = [];
       const sort = () => typeof Array.prototype.toSorted === "function"
@@ -659,29 +529,10 @@ describe("detectFeatures / Basic functionality", () => {
       sort();
     `;
     const ast = parse(code, "module");
-    const check = () => detectFeatures(code, 13, new Set(), { ast });
-    assert.throws(check, { features: ["ArrayToSorted"] });
-  });
-
-  [
-    ["Array", "Uint8Array"],
-    ["Uint8Array", "Array"],
-  ].forEach(([original, replacement]) => {
-    it(`keeps a ${original} polyfill from masking a captured ${replacement}`, () => {
-      const path = `${original}.prototype.toSorted`;
-      const code = `
-        if (!${path}) ${path} = function () {};
-        var data = new ${original}(2);
-        function sort() {
-          if (typeof ${path} === "function") return data.toSorted();
-        }
-        data = new ${replacement}(2);
-        sort();
-      `;
-      const options = { ast: parse(code, "script"), checkForPolyfills: true };
-      const check = () => detectFeatures(code, 13, new Set(), options);
-      assert.throws(check, { features: ["ArrayToSorted"] });
-    });
+    for (const checkForPolyfills of [false, true]) {
+      const result = detectFeatures(code, 13, new Set(), { ast, checkForPolyfills });
+      assert.strictEqual(result.foundFeatures.ArrayToSorted, false);
+    }
   });
 
   it("should report globals in disjunctive typeof guards", () => {
@@ -691,21 +542,6 @@ describe("detectFeatures / Basic functionality", () => {
       () => detectFeatures(code, 5, new Set(), { ast: parse(code, "script") }),
       (error) => error.features.includes("Reflect"),
     );
-  });
-
-  it("should allow negative typeof or guards", () => {
-    const code = 'typeof Reflect === "undefined" || Reflect.get(a, b);';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a negative typeof or guard");
-    }
   });
 
   it("should report globals in member typeof or guards", () => {
@@ -735,65 +571,17 @@ describe("detectFeatures / Basic functionality", () => {
     );
   });
 
-  it("should allow compound true typeof and guards", () => {
-    const code = '(typeof Reflect !== "undefined" && condition) && Reflect.get(a, b);';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a compound true typeof and guard");
-    }
-  });
-
-  it("should allow nested ternary typeof guards", () => {
-    const code = 'if (condition ? typeof Reflect !== "undefined" : false) { Reflect.get(a, b); }';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for nested ternary typeof guards");
-    }
-  });
-
-  it("should allow negative typeof else guards", () => {
-    const code =
-      'if (typeof Reflect === "undefined") { installShim(); } else { Reflect.get(a, b); }';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a negative typeof else guard");
-    }
-  });
-
-  it("should allow negative typeof ternary alternates", () => {
-    const code = 'typeof Reflect === "undefined" ? installShim() : Reflect.get(a, b);';
-
-    try {
-      const { foundFeatures, unsupportedFeatures } = detectFeatures(code, 5, new Set(), {
-        ast: parse(code, "script"),
-      });
-
-      assert.strictEqual(foundFeatures.Reflect, false);
-      assert.strictEqual(unsupportedFeatures.length, 0);
-    } catch (error) {
-      assert.fail("Should not throw for a negative typeof ternary alternate");
-    }
+  [
+    '(typeof Reflect !== "undefined" && condition) && Reflect.get(a, b);',
+    'typeof Reflect === "undefined" || Reflect.get(a, b);',
+    'if (condition ? typeof Reflect !== "undefined" : false) { Reflect.get(a, b); }',
+    'if (typeof Reflect === "undefined") { installShim(); } else { Reflect.get(a, b); }',
+    'typeof Reflect === "undefined" ? installShim() : Reflect.get(a, b);',
+  ].forEach((code) => {
+    it(`checks Reflect independently of guard placement: ${code}`, () => {
+      const ast = parse(code, "script");
+      assert.throws(() => detectFeatures(code, 5, new Set(), { ast }), { features: ["Reflect"] });
+    });
   });
 
   it("should report globals in negative typeof consequents", () => {
@@ -858,6 +646,24 @@ describe("detectFeatures / detectPolyfills", () => {
     assert.throws(() => check(code), { features: ["ObjectHasOwn"] });
   });
 
+  it("recognizes core-js Set entry points without accepting obsolete module names", () => {
+    const use = "const ids = new Set(); ids.union(other);";
+    const obsolete = 'require("core-js/modules/es.set.union");';
+    assert.throws(() => check(obsolete + use), { features: ["SetUnion"] });
+    for (const group of ["actual", "es", "stable", "full", "features"]) {
+      const shim = `require("core-js/${group}/set/union");`;
+      assert.deepStrictEqual(check(shim + use).unsupportedFeatures, []);
+    }
+  });
+
+  it("keeps calls in destructuring defaults visible before a later polyfill", () => {
+    const code = `
+      const { pending = Promise.withResolvers() } = require("node:events");
+      require("core-js/modules/es.promise.with-resolvers");
+    `;
+    assert.throws(() => check(code), { features: ["PromiseWithResolvers"] });
+  });
+
   it("recognizes a core-js require after CommonJS module metadata", () => {
     const marker = 'Object.defineProperty(exports, "__esModule", { value: true });';
     const shim = 'require("core-js/modules/es.object.has-own");';
@@ -886,7 +692,7 @@ describe("detectFeatures / detectPolyfills", () => {
     }
   });
 
-  it("recognizes the matching polyfill for guarded .at() on a captured const array", () => {
+  it("skips a captured array even with an explicit polyfill", () => {
     const code = `
       require("core-js/modules/es.array.at");
       const ids = [1];
@@ -895,10 +701,7 @@ describe("detectFeatures / detectPolyfills", () => {
       }
       read();
     `;
-    const options = { ast: parse(code, "script"), checkForPolyfills: true };
-    const result = detectFeatures(code, 12, new Set(), options);
-    assert.strictEqual(result.foundFeatures.ArrayPrototypeAt, true);
-    assert.strictEqual(check(code).foundFeatures.ArrayPrototypeAt, true);
+    assert.strictEqual(check(code).foundFeatures.ArrayPrototypeAt, false);
   });
 
   it("accepts a matching array polyfill on a local variable with or without a guard", () => {
@@ -1230,7 +1033,7 @@ describe("detectFeatures / Feature detection", () => {
   });
 
   it("should reject ArrayBuffer transfer before ES2024", () => {
-    const code = "buffer.transfer(8);";
+    const code = "const buffer = new ArrayBuffer(16); buffer.transfer(8);";
 
     assert.throws(
       () => detectFeatures(code, 14, new Set(), { ast: parse(code, "script") }),
@@ -2124,7 +1927,7 @@ test("checkForPolyfills should not accept a method installed on another builtin"
     "new Uint8Array([2, 1])",
     "new Int16Array([2, 1])",
     "Uint8Array.from([2, 1])",
-    "new Uint8Array([2, 1]).slice()",
+    "Uint8Array.of(2, 1)",
   ];
 
   receivers.forEach((receiver) => {
@@ -2161,9 +1964,9 @@ test("checkForPolyfills should not accept a method installed on another builtin"
     assert.deepStrictEqual(result.unsupportedFeatures, []);
   });
 
-  test(`matching Int16Array ${method} polyfills cover aliases and chains`, () => {
+  test(`matching Int16Array ${method} polyfills cover a local const`, () => {
     const byteInstall = `Int16Array.prototype.${method} = function () { return this; };`;
-    const code = `${install} ${byteInstall} const bytes = Int16Array.from([2, 1]).slice(); const alias = bytes; [2, 1].${method}(${args}); alias.${method}(${args});`;
+    const code = `${install} ${byteInstall} const bytes = Int16Array.from([2, 1]); [2, 1].${method}(${args}); bytes.${method}(${args});`;
     const result = detectFeatures(code, 13, new Set(), {
       ast: parse(code, "script", 2026),
       checkForPolyfills: true,
@@ -2171,41 +1974,18 @@ test("checkForPolyfills should not accept a method installed on another builtin"
     assert.deepStrictEqual(result.unsupportedFeatures, []);
   });
 
-  [
-    "let values; if (flag) values = new Int16Array(2); else values = new Uint16Array(2); values",
-    "let values; if (flag) values = new Int16Array(2); else values = new Uint16Array(2); const alias = values; alias.slice().subarray(0)",
-    "let values; if (first) values = new Int16Array(2); else if (second) values = new Uint16Array(2); else values = new Uint8Array(2); values",
-  ].forEach((receiver) => {
-    const signedInstall = `Int16Array.prototype.${method} = function () { return this; };`;
-    const unsignedInstall = `Uint16Array.prototype.${method} = function () { return this; };`;
-    const byteInstall = `Uint8Array.prototype.${method} = function () { return this; };`;
-    const patched = `${install} ${signedInstall} ${unsignedInstall} ${byteInstall}`;
-    const partial = `${install} ${signedInstall} ${byteInstall}`;
-
-    test(`matching ${method} polyfills cover merged receivers: ${receiver}`, () => {
-      const code = `${patched} ${receiver}.${method}(${args});`;
-      const result = detectFeatures(code, 13, new Set(), {
-        ast: parse(code, "script", 2026),
-        checkForPolyfills: true,
-      });
-      assert.deepStrictEqual(result.unsupportedFeatures, []);
-    });
-
-    test(`partial ${method} polyfills reject merged receivers: ${receiver}`, () => {
-      const code = `${partial} ${receiver}.${method}(${args});`;
-      assert.throws(
-        () =>
-          detectFeatures(code, 13, new Set(), {
-            ast: parse(code, "script", 2026),
-            checkForPolyfills: true,
-          }),
-        (error) => error.features.includes(feature),
-      );
-    });
+  test(`skips ${method} on mutable typed arrays even with a partial polyfill`, () => {
+    const code = `${install} let values;
+      if (flag) values = new Int16Array(2);
+      else values = new Uint16Array(2);
+      values.${method}(${args});`;
+    const options = { ast: parse(code, "script", 2026), checkForPolyfills: true };
+    const result = detectFeatures(code, 13, new Set(), options);
+    assert.strictEqual(result.foundFeatures[feature], false);
   });
 });
 
-test("Array polyfills do not cover unclassified global-object receivers", () => {
+test("Array polyfills do not cover typed arrays constructed through globalThis", () => {
   const code =
     "Array.prototype.toSorted = function () { return this; }; new globalThis.Uint8Array(1).toSorted();";
   assert.throws(
@@ -2633,8 +2413,8 @@ test("unknown browser support retains the edition fallback", () => {
   );
 });
 
-test("array mutation chains retain iterator browser requirements", () => {
-  const code = "[1, 2].sort().reverse().fill(0).copyWithin(0, 1).splice(0, 1).values().map(fn);";
+test("array iterator calls retain iterator browser requirements", () => {
+  const code = "[1, 2].values().map(fn);";
   const ast = parse(code, "module", 2026);
   const targetBrowsers = [{ name: "chrome", version: "120" }];
   assert.throws(

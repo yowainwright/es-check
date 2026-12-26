@@ -107,16 +107,10 @@ CallExpression
 `Map.prototype.getOrInsert` avoids the common "check, create, then read again" pattern when initializing grouped values.
 
 ```js example
-function collectSessions(sessions) {
-  const sessionBuckets = new Map();
-
-  sessions.forEach((session) => {
-    const bucket = sessionBuckets.getOrInsert(session.accountId, []);
-    bucket.push(session);
-  });
-
-  return sessionBuckets;
-}
+const sessionBuckets = new Map();
+const session = { accountId: 42, duration: 30 };
+const bucket = sessionBuckets.getOrInsert(session.accountId, []);
+bucket.push(session);
 ```
 
 ES Check does not flag every `.getOrInsert()` call. It first checks for the method name, then verifies that the receiver is known to be a `Map` or `WeakMap`.
@@ -281,16 +275,15 @@ Both methods were assigned to ES2026. They now pass an `es2024` feature check an
 ```
 
 ```js example
-function finishPayload(buffer, usedBytes) {
-  return buffer.transferToFixedLength(usedBytes);
-}
+const buffer = new ArrayBuffer(1024, { maxByteLength: 4096 });
+const payload = buffer.transferToFixedLength(512);
 ```
 
 ```bash copy
 es-check es2024 './dist/**/*.js' --checkFeatures
 ```
 
-These checks match method names in call expressions. Unlike Map upsert detection, they do not establish the receiver's type.
+ES Check 9.7 matched these methods by name. The example declares the buffer in the same scope as the call.
 
 ### Float16 Methods (ES2025)
 
@@ -377,7 +370,7 @@ Examples from the global-version data:
 }
 ```
 
-Availability checks are handled separately. This fallback can run without `Reflect`, so it is not reported as an unconditional dependency on that global:
+ES Check 9.7 allowed this fallback because it can run without `Reflect`. Current feature checks report the `Reflect.get` call for ES5.
 
 ```js guarded
 function readSetting(settings, key) {

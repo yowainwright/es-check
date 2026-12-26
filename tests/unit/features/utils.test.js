@@ -327,13 +327,13 @@ describe("checkMap()", () => {
     ["ids.at(0)", false],
     ["Array(3).at(-1)", true],
     ["Array.from(items).at(-1)", true],
-    ["[1].map(fn).at(-1)", true],
+    ["[1].map(fn).at(-1)", false],
     ["custom.map(fn).at(-1)", false],
     ["foo.at(-1)", false],
     ["store.lookup().at(-1)", false],
     ["factory()().at(-1)", false],
   ].forEach(([code, expected]) => {
-    it(`classifies ${code} as ${expected ? "an array" : "a custom"} call`, () => {
+    it(`classifies ${code} as ${expected ? "an array" : "an unknown"} call`, () => {
       const node = parse(code, "script").body[0].expression;
       assert.strictEqual(checkMap(node, ES13_FEATURES.ArrayPrototypeAt.astInfo), expected);
     });
@@ -351,20 +351,7 @@ describe("checkMap()", () => {
         property: { name: "union" },
       },
     };
-    const astInfo = { property: "union", requireSetLikeCall: true };
-
-    const result = checkMap(node, astInfo);
-    assert.strictEqual(result, true);
-  });
-
-  it("should detect set-like variable names as Set method", () => {
-    const node = {
-      callee: {
-        object: { type: "Identifier", name: "set1" },
-        property: { name: "union" },
-      },
-    };
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     const result = checkMap(node, astInfo);
     assert.strictEqual(result, true);
@@ -377,7 +364,7 @@ describe("checkMap()", () => {
         property: { name: "union" },
       },
     };
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     const result = checkMap(node, astInfo);
     assert.strictEqual(result, false);
@@ -390,15 +377,15 @@ describe("checkMap()", () => {
         property: { name: "intersection" },
       },
     };
-    const astInfo = { property: "intersection", requireSetLikeCall: true };
+    const astInfo = { property: "intersection", receiver: "Set" };
 
     const result = checkMap(node, astInfo);
     assert.strictEqual(result, false);
   });
 
-  it("should detect set-prefixed/suffixed variable names", () => {
+  it("ignores Set prefixes and suffixes on unknown variables", () => {
     const setNames = ["mySet", "firstSet", "resultSet", "setCache", "set3"];
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     for (const name of setNames) {
       const node = {
@@ -408,13 +395,13 @@ describe("checkMap()", () => {
         },
       };
       const result = checkMap(node, astInfo);
-      assert.strictEqual(result, true, `Expected true for "${name}.union()"`);
+      assert.strictEqual(result, false, name);
     }
   });
 
   it("should reject non-Set names that happen to contain set", () => {
     const nonSetNames = ["settings", "setup", "setter", "offset", "dataset", "reset", "asset"];
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     for (const name of nonSetNames) {
       const node = {
@@ -430,7 +417,7 @@ describe("checkMap()", () => {
 
   it("should reject generic non-Set object names for Set methods", () => {
     const nonSetNames = ["z", "schema", "builder", "query", "ctx"];
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     for (const name of nonSetNames) {
       const node = {
@@ -450,7 +437,7 @@ describe("checkMap()", () => {
         property: { name: "union" },
       },
     };
-    const astInfo = { property: "union", requireSetLikeCall: true };
+    const astInfo = { property: "union", receiver: "Set" };
 
     const result = checkMap(node, astInfo);
     assert.strictEqual(result, false);
