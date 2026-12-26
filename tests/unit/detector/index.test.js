@@ -858,6 +858,49 @@ describe("detectFeatures / detectPolyfills", () => {
     assert.throws(() => check(code), { features: ["ObjectHasOwn"] });
   });
 
+  it("recognizes a core-js require after CommonJS module metadata", () => {
+    const marker = 'Object.defineProperty(exports, "__esModule", { value: true });';
+    const shim = 'require("core-js/modules/es.object.has-own");';
+    const headers = [
+      marker,
+      marker + "exports.default = void 0;",
+      "exports.__esModule = true; exports.a = exports.b = void 0;",
+    ];
+    for (const header of headers) {
+      const code = '"use strict";' + header + shim + call;
+      const options = { ast: parse(code, "script"), checkForPolyfills: true };
+      assert.deepStrictEqual(detectFeatures(code, 12, new Set(), options).unsupportedFeatures, []);
+      assert.deepStrictEqual(check(code).unsupportedFeatures, []);
+    }
+  });
+
+  it("does not count a later require when an export initializer uses the feature", () => {
+    const shim = 'require("core-js/modules/es.object.has-own");';
+    const use = 'Object.hasOwn({}, "x")';
+    const initializers = [
+      `Object.defineProperty(exports, "__esModule", { value: ${use} });`,
+      `exports.default = void ${use};`,
+    ];
+    for (const init of initializers) {
+      assert.throws(() => check(init + shim), { features: ["ObjectHasOwn"] });
+    }
+  });
+
+  it("recognizes the matching polyfill for guarded .at() on a captured const array", () => {
+    const code = `
+      require("core-js/modules/es.array.at");
+      const ids = [1];
+      function read() {
+        if (typeof Array.prototype.at === "function") return ids.at(0);
+      }
+      read();
+    `;
+    const options = { ast: parse(code, "script"), checkForPolyfills: true };
+    const result = detectFeatures(code, 12, new Set(), options);
+    assert.strictEqual(result.foundFeatures.ArrayPrototypeAt, true);
+    assert.strictEqual(check(code).foundFeatures.ArrayPrototypeAt, true);
+  });
+
   it("accepts a matching array polyfill on a local variable with or without a guard", () => {
     const prefix = 'require("core-js/modules/es.array.at");';
     const guard = 'if (typeof Array.prototype.at === "function")';
