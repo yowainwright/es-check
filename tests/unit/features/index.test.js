@@ -1171,6 +1171,83 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.ArrayPrototypeAt, true);
   });
 
+  it("detects .at() on the rest element of an array pattern", () => {
+    const ast = parse("const [first, ...tail] = values; tail.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, true);
+  });
+
+  it("detects .at() on a captured const rest array", () => {
+    const ast = parse("const { data: [...tail] } = source; const last = () => tail.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, true);
+  });
+
+  it("keeps rest assignments inside defaults and computed keys mutable", () => {
+    const declarations = [
+      "const [value = ([...items] = source)] = [];",
+      "const { [([...items] = source, key)]: value } = data;",
+    ];
+    declarations.forEach((declaration) => {
+      const ast = parse(`
+        let items;
+        ${declaration}
+        const last = () => items.at(-1);
+        items = { at() {} };
+        last();
+      `);
+      assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false, declaration);
+    });
+  });
+
+  it("detects .at() on a rest array in a destructured parameter", () => {
+    const ast = parse("const last = ([, ...tail]) => tail.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, true);
+  });
+
+  it("detects .at() on a rest array in a catch binding", () => {
+    const ast = parse("try { run(); } catch ([...errors]) { errors.at(-1); }");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, true);
+  });
+
+  it("does not treat object rest properties as arrays", () => {
+    const ast = parse("const { ...items } = { at() {} }; items.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false);
+  });
+
+  it("accepts a custom .at() after a rest parameter is reassigned", () => {
+    const ast = parse("function last(...items) { items = { at() {} }; return items.at(-1); }");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false);
+  });
+
+  it("detects a rest array read by a later parameter default", () => {
+    const ast = parse("function last([[...items], value = items.at(-1)]) { return value; }");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, true);
+  });
+
+  it("evaluates the source before assigning the rest array", () => {
+    const ast = parse("let items = { at() { return [1]; } }; [...items] = items.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(ast).ArrayPrototypeAt, false);
+  });
+
+  it("uses the last binding when a destructuring assignment repeats a target", () => {
+    const restLast = parse("let items; [items, ...items] = [1, 2]; items.at(-1);");
+    const restFirst = parse("let items; [[...items], items] = [[1], { at() {} }]; items.at(-1);");
+    assert.strictEqual(detectFeaturesFromAST(restLast).ArrayPrototypeAt, true);
+    assert.strictEqual(detectFeaturesFromAST(restFirst).ArrayPrototypeAt, false);
+  });
+
+  it("preserves a later default's reassignment of a rest array", () => {
+    const pattern = "[[...items], ignored = (items = { at() {} })]";
+    const cases = [
+      `let ${pattern} = [[1]]; items.at(-1);`,
+      `let items, ignored; ${pattern} = [[1]]; items.at(-1);`,
+      `for (let ${pattern} of [[[1]]]) items.at(-1);`,
+      `try { run(); } catch (${pattern}) { items.at(-1); }`,
+    ];
+    cases.forEach((code) => {
+      assert.strictEqual(detectFeaturesFromAST(parse(code)).ArrayPrototypeAt, false, code);
+    });
+  });
+
   it("identifies Array.prototype.at by the receiver regardless of variable name", () => {
     for (const name of ["items", "ids"]) {
       const array = parse(`const ${name} = [1]; ${name}.at(0);`);
