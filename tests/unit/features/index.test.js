@@ -174,6 +174,20 @@ describe("detectFeaturesFromAST()", () => {
     assert.strictEqual(result.Proxy, true);
   });
 
+  it("checks the switch expression before entering the case scope", () => {
+    const code = "switch (Promise.withResolvers()) { default: const Promise = custom; }";
+    const ast = parse(code);
+    assert.throws(() => detectFeatures(code, 13, new Set(), { ast }), {
+      features: ["PromiseWithResolvers"],
+    });
+  });
+
+  it("shares local declarations across switch cases and their tests", () => {
+    const code =
+      "switch (x) { case Promise.withResolvers(): break; default: const Promise = custom; }";
+    assert.strictEqual(detectFeaturesFromAST(parse(code)).PromiseWithResolvers, false);
+  });
+
   it("should detect globals when assignments are in non-default switch cases", () => {
     const ast = parse(
       "switch (kind) { case 1: Proxy = function() {}; } new Proxy(target, handler);",
@@ -653,6 +667,20 @@ describe("detectFeaturesFromAST()", () => {
   });
 
   [
+    "(Array?.of(1)).at(0);",
+    "const items = Array?.of(1); items.at(0);",
+    "Array.prototype.at(0);",
+  ].forEach((code) => {
+    it(`reports Array.prototype.at before ES2022: ${code}`, () => {
+      const ast = parse(code);
+      assert.throws(() => detectFeatures(code, 12, new Set(), { ast }), {
+        features: ["ArrayPrototypeAt"],
+      });
+    });
+  });
+
+  [
+    "function read(Array) { return (Array?.of(1)).at(0); }",
     "const [first, ...tail] = values; tail.at(-1);",
     "const { ...items } = { at() {} }; items.at(-1);",
     "function last(...items) { return items.at(-1); }",
@@ -827,11 +855,19 @@ const sourceCases = [
   ["JSON.parse(text, (k, v, {source: raw} = {}) => raw);", true],
   ["JSON.parse(text, (k, v, c) => { const alias = c; return alias.source; });", false],
   ["JSON.parse(text, (k, v, c) => { const {source} = c; return source; });", true],
+  ["JSON.parse(text, (k, v, c) => { if (v) { const {source} = c; return source; } });", true],
+  ["JSON.parse(text, (k, v, c) => { for (const x of v) { return c.source; } });", true],
+  ["JSON.parse(text, (k, v, c) => { for (const c of v) { return c.source; } });", false],
+  ["JSON.parse(text, (k, v, c) => { try {} catch (error) { return c.source; } });", true],
+  ["JSON.parse(text, (k, v, c) => { try {} catch (c) { return c.source; } });", false],
+  ["JSON.parse(text, (k, v, c) => { switch (k) { default: return c.source; } });", true],
+  ["JSON.parse(text, (k, v, c) => { if (v) { return () => c.source; } });", false],
   ["JSON.parse(text, (k, v, c) => () => c.source);", false],
   ["JSON.parse(text, (k, v, c) => { if (flag) c = custom; return c.source; });", true],
   ["JSON.parse(text, (k, v, c) => { c = custom; return c.source; });", true],
   ["JSON.parse(text, (k, v, c) => ((c) => c.source)(custom));", false],
   ["JSON.parse(text, (k, v, c) => v);", false],
+  ["JSON.parse(text, (k, v, c) => v); c.source;", false],
   ["JSON.parse(text, (k, v) => v.source);", false],
   ["JSON.parse(text);", false],
   ["function f(JSON) { JSON.parse(text, (k, v, c) => c.source); }", false],
@@ -1051,11 +1087,21 @@ const positive = [
   "Array(3).values().map(fn);",
   "Array().entries().map(fn);",
   "String(value).matchAll(pattern).map(fn);",
+  "const text = String(value); text[Symbol.iterator]().map(fn);",
+  "const items = [1]; items.values().map(fn);",
+  "const items = Array?.of(1); (items?.values()).map(fn);",
   "const it = [1].values(); it.map(fn);",
+  "const it = Array.from([1]).keys(); it.map(fn);",
+  "const it = new Uint8Array(2).values(); it.map(fn);",
+  "const it = new Set().values(); it.map(fn);",
+  "const it = new Map().entries(); it.map(fn);",
+  "const it = 'abc'[Symbol.iterator](); it.map(fn);",
+  "const it = 'abc'.matchAll(/a/g); it.map(fn);",
   "[1].values().map(fn);",
   "new Array(1).entries().map(fn);",
   "new Uint8Array(1).values().map(fn);",
   "new Map().keys().map(fn);",
+  "const map = new Map(); map.values().map(fn);",
   "new Set().values().map(fn);",
   "Iterator.from([]).map(fn);",
   "const it = Iterator.from([]); it.map(fn);",
@@ -1069,6 +1115,10 @@ positive.forEach((code) => {
 });
 
 const negative = [
+  "const arr = [1]; const it = arr.values(); it.map(fn);",
+  "const arr = [1]; const it = arr?.values(); it.map(fn);",
+  "const values = []; const alias = values; alias.values().map(fn);",
+  "const items = { values() { return []; } }; items.values().map(fn);",
   "const source = Iterator.from([]); const it = source; it.map(fn);",
   "function* gen() { yield 1; } gen().map(fn);",
   "const it = [].values(); try {} finally { it.map(fn); }",

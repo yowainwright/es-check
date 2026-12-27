@@ -1536,6 +1536,9 @@ test("syntax-only traversal finds nested declarations without classifying APIs",
 
 describe("AST-based feature detection", () => {
   const cases = [
+    ["StringIncludes", 6, '"abc".includes("a");', true],
+    ["StringIncludes", 6, '({ includes: function () {} }).includes("a");', false],
+    ["ArrayPrototypeIncludes", 7, "[1].includes(1);", true],
     ["ObjectSpread", 9, "var copy = {...source};", true],
     ["ObjectSpread", 9, "var copy = {value: source};", false],
     ["ObjectSpread", 9, "var copy = [...source];", false],
@@ -1667,6 +1670,7 @@ const IOS_15_0 = [{ name: "safari_ios", version: "15.0" }];
 const IOS_15_4 = [{ name: "safari_ios", version: "15.4" }];
 
 [
+  ['"abc".includes("a");', "StringIncludes", "40", "41"],
   ['import data from "x" with {type: "json"};', "ImportAttributes", "122", "123"],
   ['import("x", {});', "ImportOptions", "90", "91"],
   ["/(?i:pattern)/;", "RegExpModifiers", "124", "125"],
@@ -1900,6 +1904,17 @@ test("a later install should not hide an earlier call", () => {
       () => detectFeatures(code, 9, new Set(), options),
       (error) => error.features.includes(feature),
     );
+  });
+});
+
+[
+  ["string", "ArrayPrototypeIncludes"],
+  ["array", "StringIncludes"],
+].forEach(([owner, missing]) => {
+  test(`the ${owner} includes polyfill does not cover ${missing}`, () => {
+    const code = `require("core-js/modules/es.${owner}.includes"); "abc".includes("a"); [1].includes(1);`;
+    const options = { ast: parse(code, "script"), checkForPolyfills: true };
+    assert.throws(() => detectFeatures(code, 5, new Set(), options), { features: [missing] });
   });
 });
 
@@ -2216,6 +2231,11 @@ test("formatTargetBrowsers should list browsers with versions", () => {
 
 const es2026Cases = [
   ["JSONParseSource", "JSON.parse(text, (k, v, context) => context.source);", ["json.parse"]],
+  [
+    "JSONParseSource",
+    'JSON.parse(text, (k, v, c) => { if (typeof v === "number") { return BigInt(c.source); } return v; });',
+    ["json.parse"],
+  ],
   ["JSONRawJSON", "JSON.rawJSON(text);", ["json.raw-json"]],
   ["JSONIsRawJSON", "JSON.isRawJSON(value);", ["json.is-raw-json"]],
   ["ArrayFromAsync", "Array.fromAsync(values);", ["array.from-async"]],

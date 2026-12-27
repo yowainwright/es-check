@@ -51,6 +51,7 @@ describe("Node API Tests", () => {
   const ambiguousCalls = [
     "const foo = { at() {} }; foo.at(); foo.at(-1);",
     "function last(...items) { return items.at(-1); } last(1);",
+    "function last([[...items], ignored = (items = { at() {} })]) { return items.at(-1); } last([[1]]);",
     "const items = [1]; const copy = items; copy.at(-1);",
     "let arr = [1]; function last() { arr = custom; return arr.at(-1); }",
     "function last() { return arr.at(-1); } const arr = [1]; last();",
