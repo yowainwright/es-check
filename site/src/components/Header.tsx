@@ -3,7 +3,10 @@ import { Menu } from "lucide-react";
 import { GithubIcon } from "./GithubIcon";
 import { ThemeToggle } from "./ThemeToggle";
 import { SimpleSearch } from "./SimpleSearch";
+import { SITE_NAVIGATION } from "@/constants/sidebar";
 import { useLayout } from "@/contexts";
+
+const DESKTOP_NAVIGATION = SITE_NAVIGATION.filter((item) => item.href !== "/");
 
 export function Header() {
   return (
@@ -54,13 +57,16 @@ function Logo() {
 function NavActions() {
   return (
     <div className="flex items-center gap-1">
-      <Link
-        to="/release"
-        className="btn btn-ghost hidden text-base font-medium lg:inline-flex"
-        activeProps={{ className: "text-primary bg-primary/5" }}
-      >
-        Releases
-      </Link>
+      {DESKTOP_NAVIGATION.map(({ href, title }) => (
+        <Link
+          key={href}
+          to={href}
+          className="btn btn-ghost hidden text-base font-medium lg:inline-flex"
+          activeProps={{ className: "text-primary bg-primary/5" }}
+        >
+          {title}
+        </Link>
+      ))}
       <div className="[&_kbd]:hidden sm:[&_kbd]:inline [&_button]:px-2 sm:[&_button]:px-3">
         <SimpleSearch variant="compact" />
       </div>

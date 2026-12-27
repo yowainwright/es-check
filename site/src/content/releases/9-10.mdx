@@ -1,0 +1,123 @@
+---
+title: "ES Check 9.10 adds Node.js targets"
+description: ES Check 9.10 adds --checkNode and improves detection of built-in APIs, class fields, and polyfills.
+---
+
+<ReleaseSummary>
+
+**9.10.0 preview**
+
+You can now check your JavaScript files against the version of Node.js you use in production.
+
+</ReleaseSummary>
+
+`Promise.withResolvers()` works in Node.js 22 but throws an error in Node.js 20.
+If your app runs on Node.js 20, you can catch that error at build time with
+[`--checkNode`](https://github.com/yowainwright/es-check/pull/483).
+
+## Check a Node.js version
+
+<ReleaseSummary>
+
+**`--checkNode`**
+
+You can leave off `--checkFeatures`. For ES modules, add `--module`.
+
+</ReleaseSummary>
+
+Here's how to check the JavaScript files in `dist` against Node.js 20.19.4.
+
+```bash copy
+es-check --checkNode 20.19.4 './dist/**/*.js'
+```
+
+The command checks syntax and built-in APIs without running your files.
+Pass `20` for the latest 20.x release known to Browserslist.
+
+If a file uses `Promise.withResolvers()` or `globalThis.Promise.withResolvers()`,
+ES Check logs the filename and reports that `PromiseWithResolvers` requires Node.js 22.0.0.
+
+| Example                                                                                                                                   | First supported Node.js version |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| [Async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function) without an `await`          | 7.6.0                           |
+| [Private method](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_elements) such as `#read() {}`         | 14.6.0                          |
+| [RegExp match indices](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/hasIndices) such as `/a/d` | 16.0.0                          |
+| [Promise.withResolvers()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/withResolvers)         | 22.0.0                          |
+
+## Upgrading from 9.9
+
+<ReleaseSummary>
+
+**`typeof` checks**
+
+You can check whether an API exists. If you call it, your target has to support it.
+
+</ReleaseSummary>
+
+This code passed in 9.9 with `es5` and `--checkFeatures`.
+
+```js
+if (typeof Reflect !== "undefined") {
+  Reflect.get(record, key);
+}
+```
+
+`typeof Reflect` still passes. [ES Check now flags the call to `Reflect.get()`](https://github.com/yowainwright/es-check/pull/490).
+
+ES Check also recognizes `Array.prototype.at()` when you call it directly on an array
+or on a `const` initialized with an array in the same scope.
+
+```js
+const items = [1, 2];
+items.at(0);
+```
+
+ES Check skips custom `at()` methods, aliases, and variables declared with `let` or `var`.
+
+## Public class fields
+
+<ReleaseSummary>
+
+**Ignore lists**
+
+If you ignored public fields with `PrivateClassFields`, update your ignore list.
+
+</ReleaseSummary>
+
+ES Check used to report both fields below as `PrivateClassFields`.
+It now reports `PublicClassFields` for `name` and `PublicStaticClassFields` for `count`.
+
+```js
+class User {
+  name = "";
+  static count = 0;
+}
+```
+
+[Firefox 69](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/69#javascript)
+added support for public instance fields.
+[Firefox 75](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/75#javascript)
+added support for public static fields.
+With `--checkBrowser` and `--checkFeatures`, only `static count` fails for Firefox 74.
+
+## Polyfill detection
+
+<ReleaseSummary>
+
+**`--checkForPolyfills`**
+
+Load the polyfill before you use the API it adds.
+
+</ReleaseSummary>
+
+With `--checkForPolyfills`, ES Check [recognizes the core-js import](https://github.com/yowainwright/es-check/pull/492)
+even when a minifier combines it with the next statement.
+
+```js
+(require("core-js/modules/es.promise.with-resolvers"), globalThis.Promise.withResolvers());
+```
+
+This passes for Node.js 20. If you call `withResolvers()` before loading the polyfill, it fails.
+
+If you assign an inline polyfill to `globalThis.Promise.withResolvers`,
+it also covers calls to `Promise.withResolvers()`.
