@@ -155,13 +155,13 @@ describe("ES Check 9.7 release notes", () => {
     });
   });
 
-  it("keeps the documented global fallback valid at ES5", () => {
+  it("accepts ES5 fallback syntax and reports the guarded Reflect use on ES5", () => {
     const example = codeBlocks.find((node) => node.meta === "guarded");
     assert.ok(example);
     const ast = parse(example.value, { ecmaVersion: 5 });
-    const result = detectFeatures(example.value, 5, new Set(), { ast });
-    assert.deepEqual(result.unsupportedFeatures, []);
-    assert.equal(result.foundFeatures.Reflect, false);
+    const check = (target: number) => detectFeatures(example.value, target, new Set(), { ast });
+    assert.throws(() => check(5), { features: ["Reflect"] });
+    assert.equal(check(6).foundFeatures.Reflect, true);
   });
 
   it("keeps each documented global version synchronized with the detector", () => {

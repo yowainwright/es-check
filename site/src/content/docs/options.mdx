@@ -72,6 +72,9 @@ es-check es5 './dist/**/*.js' --not='./dist/vendor/**/*.js'
 Check for ES version specific features (default: false). With `--checkBrowser`, also check detected
 features against individual target browser versions using MDN compatibility data.
 
+ES Check identifies built-ins directly or through one `const` declaration in the same scope.
+It skips ambiguous method calls and does not follow aliases or reassignments.
+
 ```bash copy
 es-check es6 './dist/**/*.js' --checkFeatures
 ```
@@ -144,9 +147,8 @@ The check runs automatically without `--checkFeatures` and respects ignore and p
 It exits with code 1 if a detected feature is unsupported or lacks Node.js compatibility data.
 For example, `Promise.withResolvers()` passes on Node.js 26 and fails on Node.js 18.
 
-`--checkNode` allows `typeof Promise.withResolvers` on its own. Calling `Promise.withResolvers()`
-inside that guard still fails on Node.js 18. ES and browser checks keep their existing guard
-behavior, even when combined with `--checkNode`.
+ES Check allows `typeof Promise.withResolvers` on its own. A call to `Promise.withResolvers()`
+inside the guard still fails on Node.js 18. The same rule applies to ES and browser targets.
 
 ES Check uses [MDN compatibility data](https://github.com/mdn/browser-compat-data).
 It does not execute the bundle or verify Node-specific APIs or dependencies.

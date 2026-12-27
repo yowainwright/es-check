@@ -100,11 +100,14 @@ try {
     (error) => error.status === 1 && /PromiseWithResolvers.*requires 22\.0\.0/.test(error.stdout),
   );
   execFileSync(process.execPath, node18.concat("--ignore=PromiseWithResolvers"), cliOptions);
-  execFileSync(
-    process.execPath,
-    [esCheckPath, "es2022", featureFile, "--checkFeatures"],
-    cliOptions,
+  const es2022 = [esCheckPath, "es2022", featureFile, "--checkFeatures"];
+  assert.throws(
+    () => execFileSync(process.execPath, es2022, cliOptions),
+    (error) => error.status === 1 && /PromiseWithResolvers/.test(error.stdout),
   );
+  fs.writeFileSync(featureFile, "typeof Promise.withResolvers;");
+  execFileSync(process.execPath, es2022, cliOptions);
+  execFileSync(process.execPath, node18, cliOptions);
 
   const nodeConfig = { checkNode: "20.9.0", files: [featureFile], module: true };
   fs.writeFileSync(featureConfig, JSON.stringify(nodeConfig));
