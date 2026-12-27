@@ -48,6 +48,39 @@ describe("Node API Tests", () => {
     assert.strictEqual(check({ checkNode: "16.6.0" }).success, true);
   });
 
+  const arrayTargets = [
+    ["ES2022", { ecmaVersion: "es2022", checkFeatures: true }],
+    ["Node.js 18", { checkNode: 18 }],
+  ];
+
+  arrayTargets.forEach(([name, target]) => {
+    test(`runChecks reports toSorted in a for...of loop with var on ${name}`, () => {
+      const file = path.join(testDir, "for-of-var.js");
+      fs.writeFileSync(file, "const items = [2, 1]; for (var item of items.toSorted()) {}");
+      const result = runChecks([{ ...target, files: [file], cache: false }]);
+      assert.deepStrictEqual(
+        result.errors.map(({ err }) => err.features),
+        [["ArrayToSorted"]],
+      );
+    });
+
+    test(`runChecks rejects a polyfill loaded after a require argument uses toReversed on ${name}`, () => {
+      const file = path.join(testDir, "late-polyfill.js");
+      const use = 'require(["fs", "path"].toReversed()[0]);';
+      const polyfill = 'require("core-js/modules/es.array.to-reversed");';
+      const config = { ...target, files: [file], cache: false, checkForPolyfills: true };
+      fs.writeFileSync(file, `${polyfill}\n${use}`);
+      assert.strictEqual(runChecks([config]).success, true);
+
+      fs.writeFileSync(file, `${use}\n${polyfill}`);
+      const result = runChecks([config]);
+      assert.deepStrictEqual(
+        result.errors.map(({ err }) => err.features),
+        [["ArrayToReversed"]],
+      );
+    });
+  });
+
   const ambiguousCalls = [
     "const foo = { at() {} }; foo.at(); foo.at(-1);",
     "function last(...items) { return items.at(-1); } last(1);",

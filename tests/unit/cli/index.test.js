@@ -3,7 +3,6 @@ const assert = require("node:assert");
 const { spawnSync } = require("node:child_process");
 const { createUniqueConfigFile, removeConfigFile } = require("../../helpers");
 const { version } = require("../../../package.json");
-const cli = require.resolve("../../../lib/cli");
 const {
   generateBashCompletion,
   generateZshCompletion,
@@ -12,6 +11,8 @@ const {
   buildConfig,
   resolveFeatureOptions,
 } = require("../../../lib/cli");
+
+const cli = require.resolve("../../../lib/cli");
 
 function runCli(...args) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
@@ -41,6 +42,38 @@ describe("CLI configuration", () => {
       assert.strictEqual(result.status, 1, target);
       assert.match(result.stdout, /PromiseWithResolvers/);
     }
+  });
+
+  it("names the failing Node.js release in quiet mode", () => {
+    const result = runCli("--checkNode", "18.20.8", "./tests/fixtures/es14.js", "--quiet");
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Node\.js 18\.20\.8 check failed/);
+  });
+
+  it("names only the failing target in quiet mode", () => {
+    const args = ["--checkNode", "22", "./tests/fixtures/es15.js", "--checkFeatures"];
+    const nodeOnly = runCli(...args, "--quiet");
+    assert.strictEqual(nodeOnly.status, 0, nodeOnly.stderr);
+
+    const edition = runCli("es2023", ...args, "--quiet");
+    assert.strictEqual(edition.status, 1);
+    assert.match(edition.stderr, /Affected targets: ES2023\./);
+
+    const combined = runCli(...args, "--checkBrowser", "--browserslistQuery=chrome 118", "--quiet");
+    assert.strictEqual(combined.status, 1);
+    assert.match(combined.stderr, /error: .*chrome 118/);
+    assert.doesNotMatch(combined.stderr, /node\.?js/i);
+  });
+
+  it("lists each affected target once across files and features", () => {
+    const files = ["./tests/fixtures/es14.js", "./tests/fixtures/es15.js"];
+    const query = "--browserslistQuery=chrome 108, firefox 110";
+    const args = ["--checkNode", "22", "--checkFeatures", "--checkBrowser", query, "--quiet"];
+    const result = runCli(...args, ...files);
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /2 files/);
+    assert.strictEqual(result.stderr.match(/chrome 108/g)?.length, 1);
+    assert.strictEqual(result.stderr.match(/firefox 110/g)?.length, 1);
   });
 
   it("disables an inherited checkBrowser target for configured and positional files", (t) => {
