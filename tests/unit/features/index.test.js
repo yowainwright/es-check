@@ -871,6 +871,8 @@ const sourceCases = [
   ["JSON.parse(text, (k, v) => v.source);", false],
   ["JSON.parse(text);", false],
   ["function f(JSON) { JSON.parse(text, (k, v, c) => c.source); }", false],
+  ["function f(globalThis) { globalThis.JSON.parse(text, (k, v, c) => c.source); }", false],
+  ["function f(globalThis) { globalThis.JSON.parse(text, (k, v, {source}) => source); }", false],
   ["custom.parse(text, (k, v, c) => c.source);", false],
   ["function f(k, v, c) { return c.source; }", false],
   ['"JSON.parse(text, (k,v,c) => c.source)";', false],

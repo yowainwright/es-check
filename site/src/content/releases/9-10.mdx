@@ -1,0 +1,56 @@
+---
+title: "ES Check 9.10 adds Node.js targets"
+description: Check a bundle against a Node.js version and see which syntax or built-in API requires a newer runtime.
+---
+
+<ReleaseSummary>
+
+**9.10.0 preview**
+
+Use `--checkNode` to check the JavaScript you ship against the Node.js version you deploy.
+
+</ReleaseSummary>
+
+## Check a Node.js version
+
+```bash copy
+es-check --checkNode 20.19.4 './dist/**/*.js'
+```
+
+The check reads your files without executing them. It checks syntax and built-ins automatically.
+Use a full version for a specific deployment or a major version such as `20` for the latest
+20.x release known to Browserslist.
+
+For example, both `Promise.withResolvers()` and `globalThis.Promise.withResolvers()`
+report `PromiseWithResolvers` on Node.js 20.19.4. The error identifies the file and the
+first supported version, Node.js 22.0.0.
+
+| Example                                                                                                                                   | First supported Node.js version |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| [Async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function) without an `await`          | 7.6.0                           |
+| [Private method](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_elements) such as `#read() {}`         | 14.6.0                          |
+| [RegExp match indices](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/hasIndices) such as `/a/d` | 16.0.0                          |
+| [Promise.withResolvers()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/withResolvers)         | 22.0.0                          |
+
+## Upgrading from 9.9
+
+Some builds that passed with `--checkFeatures` in 9.9 can now fail.
+A `typeof` probe alone passes. Calling the API inside the guard still requires support
+on each target.
+
+```js
+if (typeof Reflect !== "undefined") {
+  Reflect.get(record, key);
+}
+```
+
+This example now reports `Reflect` for ES5. See [the detector changes in #490](https://github.com/yowainwright/es-check/pull/490).
+
+ES Check recognizes built-ins directly or through one local `const` initializer.
+It skips ambiguous receivers, including aliases and mutable variables.
+Public fields now report `PublicClassFields`. If you used `PrivateClassFields` in an
+ignore list for public fields, review that entry.
+
+With `--checkForPolyfills`, a leading core-js `require()` still counts when a minifier
+joins it to the next statement with a comma. A polyfill loaded after the call
+cannot suppress the earlier error.

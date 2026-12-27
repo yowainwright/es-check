@@ -19,9 +19,10 @@ describe("normalizeNodeType()", () => {
     ]);
   });
 
-  it("should expand BigIntLiteral to Literal", () => {
-    const result = normalizeNodeType("BigIntLiteral");
-    assert.deepStrictEqual(result, ["Literal"]);
+  ["BigIntLiteral", "NumericLiteralWithSeparator"].forEach((type) => {
+    it(`indexes ${type} as an Acorn Literal`, () => {
+      assert.deepStrictEqual(normalizeNodeType(type), ["Literal"]);
+    });
   });
 
   it("should return single-element array for regular types", () => {
@@ -327,13 +328,19 @@ describe("checkMap()", () => {
     ["ids.at(0)", false],
     ["Array(3).at(-1)", true],
     ["Array.from(items).at(-1)", true],
+    ["Array.of(1).at(0)", true],
+    ["Uint8Array.from(items).at(0)", true],
+    ["Int16Array.of(1).at(0)", true],
+    ["Array.fromAsync(items).at(0)", false],
+    ["Iterator.from(items).at(0)", false],
+    ["custom.of(1).at(0)", false],
     ["[1].map(fn).at(-1)", false],
     ["custom.map(fn).at(-1)", false],
     ["foo.at(-1)", false],
     ["store.lookup().at(-1)", false],
     ["factory()().at(-1)", false],
   ].forEach(([code, expected]) => {
-    it(`classifies ${code} as ${expected ? "an array" : "an unknown"} call`, () => {
+    it(`${expected ? "matches" : "excludes"} ${code} for ArrayPrototypeAt`, () => {
       const node = parse(code, "script").body[0].expression;
       assert.strictEqual(checkMap(node, ES13_FEATURES.ArrayPrototypeAt.astInfo), expected);
     });

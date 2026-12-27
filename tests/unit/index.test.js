@@ -122,6 +122,25 @@ describe("Node API Tests", () => {
     assert.doesNotMatch(failure.err.message, /ES5|ES version|browsers/);
   });
 
+  [
+    ["AsyncAwait", "async function load() {}", "7.5.0", "7.6.0"],
+    ["PrivateClassMethods", "class C { #read() {} }", "14.5.0", "14.6.0"],
+    ["RegExpMatchIndices", "/a/d;", "14.21.3", "16.0.0"],
+    ["PromiseWithResolvers", "globalThis.Promise.withResolvers();", "20.19.4", "22.0.0"],
+  ].forEach(([feature, source, before, requiredVersion]) => {
+    test(`checkNode requires Node.js ${requiredVersion} for ${feature}`, () => {
+      const file = path.join(testDir, `${feature}.js`);
+      fs.writeFileSync(file, source);
+      const check = (checkNode) => runChecks([{ checkNode, files: [file], cache: false }]);
+      const result = check(before);
+      assert.strictEqual(result.success, false);
+      assert.deepStrictEqual(result.errors[0].err.browserDetails[feature], [
+        { name: "nodejs", version: before, requiredVersion },
+      ]);
+      assert.strictEqual(check(requiredVersion).success, true);
+    });
+  });
+
   test("checkNode accepts backports and rejects releases with a gap in support", () => {
     const file = path.join(testDir, "node-import.mjs");
     fs.writeFileSync(file, 'import data from "x" with {type:"json"};');
