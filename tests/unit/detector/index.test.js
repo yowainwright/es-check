@@ -5,12 +5,11 @@ const bcd = require("@mdn/browser-compat-data");
 const { FEATURE_CORE_JS_MODULES } = require("../../../lib/constants/polyfills");
 const { FEATURE_BROWSER_SUPPORT } = require("../../../lib/constants/browserslist");
 const { getESVersionFromBrowserslist, getTargetBrowsers } = require("../../../lib/manager");
-const { createSilentLogger, parse } = require("../../helpers");
+const { parse } = require("../../helpers");
 const {
   detectFeatures,
   detectInstalledPropertiesFromAST,
   detectResourceManagementFromAST,
-  detectPolyfills,
   filterPolyfilled,
   filterPolyfillableFeatures,
   getPolyfillableFeatures,
@@ -594,9 +593,10 @@ describe("detectFeatures / Basic functionality", () => {
   });
 });
 
-describe("detectFeatures / detectPolyfills", () => {
+describe("detectFeatures with polyfills", () => {
   const call = 'Object.hasOwn({}, "x");';
   const guarded = 'if (typeof Object.hasOwn === "function") ' + call;
+  const toSortedShim = 'require("core-js/modules/es.array.to-sorted")';
   const nodeTarget = { name: "nodejs", version: "14.21.3" };
   const check = (code) => {
     const ast = parse(code, "module");
@@ -646,6 +646,40 @@ describe("detectFeatures / detectPolyfills", () => {
     assert.throws(() => check(code), { features: ["ObjectHasOwn"] });
   });
 
+  [
+    toSortedShim,
+    "Array.prototype.toSorted = function () {}",
+    `exports.sorted = void 0, ${toSortedShim}`,
+  ].forEach((setup) => {
+    it(`checks semicolons and commas alike after ${setup}`, () => {
+      assert.deepStrictEqual(check(`${setup};[1].toSorted()`).unsupportedFeatures, []);
+      assert.deepStrictEqual(check(`${setup},[1].toSorted()`).unsupportedFeatures, []);
+    });
+  });
+
+  it("recognizes static imports and consecutive top-level requires", () => {
+    const code = `
+      import "core-js/actual/array/to-sorted";
+      require("core-js/stable/array/to-reversed"), require("core-js/stable/array/with");
+      [1].toSorted(); [1].toReversed(); [1].with(0, 2);
+    `;
+    assert.deepStrictEqual(check(code).unsupportedFeatures, []);
+  });
+
+  [
+    `[1].toSorted(), ${toSortedShim}`,
+    `require("node:fs"), [1].toSorted(), ${toSortedShim}`,
+    "[1].toSorted(), Array.prototype.toSorted = function () {}",
+    `enabled && ${toSortedShim}, [1].toSorted()`,
+    `function require() {} ${toSortedShim}, [1].toSorted()`,
+    `run((${toSortedShim}, [1].toSorted()))`,
+    "__webpack_require__(/*! core-js/modules/es.array.to-sorted */ 1234), [1].toSorted()",
+  ].forEach((code) => {
+    it(`requires a direct leading polyfill in ${code}`, () => {
+      assert.throws(() => check(code), { features: ["ArrayToSorted"] });
+    });
+  });
+
   it("recognizes core-js Set entry points without accepting obsolete module names", () => {
     const use = "const ids = new Set(); ids.union(other);";
     const obsolete = 'require("core-js/modules/es.set.union");';
@@ -671,6 +705,8 @@ describe("detectFeatures / detectPolyfills", () => {
       marker,
       marker + "exports.default = void 0;",
       "exports.__esModule = true; exports.a = exports.b = void 0;",
+      'Object.defineProperty(exports, "__esModule", { value: !0 }),',
+      "exports.__esModule = !0, exports.default = void 0,",
     ];
     for (const header of headers) {
       const code = '"use strict";' + header + shim + call;
@@ -685,6 +721,7 @@ describe("detectFeatures / detectPolyfills", () => {
     const use = 'Object.hasOwn({}, "x")';
     const initializers = [
       `Object.defineProperty(exports, "__esModule", { value: ${use} });`,
+      `exports.__esModule = !${use},`,
       `exports.default = void ${use};`,
     ];
     for (const init of initializers) {
@@ -1125,153 +1162,6 @@ describe("detectFeatures / Feature detection", () => {
   });
 });
 
-const mockLogger = createSilentLogger();
-
-const testFeatureMap = {
-  "Array.prototype.toSorted": [
-    /\bArray\.prototype\.toSorted\s*=/,
-    /['"]core-js\/modules\/es\.array\.to-sorted['"]/,
-  ],
-  "Object.hasOwn": [/\bObject\.hasOwn\s*=/, /['"]core-js\/modules\/es\.object\.has-own['"]/],
-  Promise: [/\bPromise\s*=/, /['"]core-js\/modules\/es\.promise['"]/, /['"]es6-promise(\/.*)?['"]/],
-  "Object.assign": [
-    /\bObject\.assign\s*=/,
-    /['"]core-js\/modules\/es\.object\.assign['"]/,
-    /['"]object-assign['"]/,
-  ],
-};
-
-describe("Polyfill Detection / detectPolyfills", () => {
-  it("should detect core-js polyfills via import", () => {
-    const code = `
-        import 'core-js/modules/es.array.to-sorted';
-        import 'core-js/modules/es.object.has-own';
-      `;
-    const polyfills = detectPolyfills(code, mockLogger, testFeatureMap);
-    assert.strictEqual(
-      polyfills.has("Array.prototype.toSorted"),
-      true,
-      "Should detect Array.prototype.toSorted polyfill",
-    );
-    assert.strictEqual(
-      polyfills.has("Object.hasOwn"),
-      true,
-      "Should detect Object.hasOwn polyfill",
-    );
-  });
-
-  it("should detect manual polyfill definitions", () => {
-    const code = `
-        if (!Array.prototype.toSorted) {
-          Array.prototype.toSorted = function() { return [...this].sort(); };
-        }
-      `;
-    const polyfills = detectPolyfills(code, mockLogger, testFeatureMap);
-    assert.strictEqual(
-      polyfills.has("Array.prototype.toSorted"),
-      true,
-      "Should detect manual Array.prototype.toSorted polyfill",
-    );
-  });
-
-  it("should not detect any polyfills in regular code", () => {
-    const code = "var arr = [3, 1, 2]; var sorted = arr.slice().sort();";
-    const polyfills = detectPolyfills(code, mockLogger);
-    assert.strictEqual(polyfills.size, 0, "Should not detect any polyfills in regular code");
-  });
-
-  it("should detect core-js polyfills via require", () => {
-    const code = `const promise = require('core-js/modules/es.promise');`;
-    const polyfills = detectPolyfills(code, mockLogger, testFeatureMap);
-    assert.strictEqual(
-      polyfills.has("Promise"),
-      true,
-      "Should detect Promise polyfill via require",
-    );
-  });
-
-  it("should detect other polyfill libraries like es6-promise", () => {
-    const code = `import 'es6-promise/auto';`;
-    const polyfills = detectPolyfills(code, mockLogger, testFeatureMap);
-    assert.strictEqual(polyfills.has("Promise"), true, "Should detect es6-promise library");
-  });
-
-  it("should handle empty or null code inputs gracefully", () => {
-    assert.strictEqual(
-      detectPolyfills("", mockLogger).size,
-      0,
-      "Should return an empty set for an empty string",
-    );
-    assert.strictEqual(
-      detectPolyfills(null, mockLogger).size,
-      0,
-      "Should return an empty set for null input",
-    );
-    assert.strictEqual(
-      detectPolyfills(undefined, mockLogger).size,
-      0,
-      "Should return an empty set for undefined input",
-    );
-  });
-
-  it("should handle a missing feature map gracefully", () => {
-    const code = `import 'core-js/modules/es.array.to-sorted';`;
-    assert.strictEqual(
-      detectPolyfills(code, mockLogger, null).size,
-      0,
-      "Should return an empty set for null map",
-    );
-  });
-
-  it("should not get a false positive from code comments", () => {
-    const code = `// This code needs Object.assign to be polyfilled.`;
-    const polyfills = detectPolyfills(code, mockLogger, testFeatureMap);
-    assert.strictEqual(polyfills.size, 0, "Should not detect polyfills from comments");
-  });
-
-  it("should call the logger with detected polyfills when provided", () => {
-    const code = `import 'core-js/modules/es.object.has-own';`;
-    let loggedMessage = "";
-    const spyLogger = {
-      isLevelEnabled: () => true,
-      debug: (message) => {
-        loggedMessage = message;
-      },
-    };
-
-    detectPolyfills(code, spyLogger, testFeatureMap);
-    assert.strictEqual(loggedMessage, "ES-Check: Detected polyfills: Object.hasOwn");
-  });
-
-  it('should call the logger with a "no polyfills" message when none are found', () => {
-    const code = `const x = 1;`;
-    let loggedMessage = "";
-    const spyLogger = {
-      isLevelEnabled: () => true,
-      debug: (message) => {
-        loggedMessage = message;
-      },
-    };
-
-    detectPolyfills(code, spyLogger, testFeatureMap);
-    assert.strictEqual(loggedMessage, "ES-Check: No polyfills detected.");
-  });
-
-  it("should not call the logger if the debug level is not enabled", () => {
-    const code = `import 'core-js/modules/es.object.has-own';`;
-    let wasCalled = false;
-    const spyLogger = {
-      isLevelEnabled: () => false,
-      debug: () => {
-        wasCalled = true;
-      },
-    };
-
-    detectPolyfills(code, spyLogger, testFeatureMap);
-    assert.strictEqual(wasCalled, false, "Logger should not be called when debug is disabled");
-  });
-});
-
 describe("Polyfill Detection / filterPolyfilled", () => {
   it("should filter out polyfilled features", () => {
     const unsupportedFeatures = ["Array.prototype.toSorted", "Object.hasOwn", "Promise"];
@@ -1350,97 +1240,6 @@ test("should be case insensitive for library names", () => {
   const result2 = filterPolyfillableFeatures(features, "core-js");
 
   assert.deepStrictEqual(result1, result2);
-});
-
-const debugLogger = { debug: () => {}, isLevelEnabled: () => true };
-
-test("should detect Array.toSorted from core-js/actual", () => {
-  const code = `import toSorted from 'core-js/actual/array/to-sorted';`;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToSorted"), true);
-  assert.strictEqual(polyfills.has("Array.prototype.toSorted"), true);
-});
-
-test("should detect Array.toReversed from core-js/stable", () => {
-  const code = `require('core-js/stable/array/to-reversed');`;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToReversed"), true);
-});
-
-test("should detect Array.with from core-js patterns", () => {
-  const code = `const withPolyfill = require('core-js/stable/array/with');`;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayWith"), true);
-});
-
-test("should detect toSorted in bundled code", () => {
-  const code = `
-    // Webpack bundled core-js
-    var coreJsToSorted = __webpack_require__(/*! core-js/modules/es.array.to-sorted */ 1234);
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToSorted"), true);
-});
-
-test("should detect generic core-js toReversed patterns", () => {
-  const code = `
-    // Generic bundled pattern
-    if (typeof toReversed === 'undefined' && core_js_modules_toReversed) {
-      // polyfill setup
-    }
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToReversed"), true);
-});
-
-test("should detect with method patterns", () => {
-  const code = `
-    // Minified core-js pattern
-    core_js_array_with && (Array.prototype.with = core_js_array_with);
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayWith"), true);
-});
-
-test("should detect multiple polyfills in same code", () => {
-  const code = `
-    import 'core-js/actual/array/to-sorted';
-    require('core-js/stable/array/to-reversed');
-    const withMethod = core_js_array_with;
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToSorted"), true);
-  assert.strictEqual(polyfills.has("ArrayToReversed"), true);
-  assert.strictEqual(polyfills.has("ArrayWith"), true);
-});
-
-test("should not detect false positives in comments", () => {
-  const code = `
-    // This is about some feature but not a polyfill
-    /* Some comment about generic functionality */
-    console.log("This code has no polyfills");
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.size, 0);
-});
-
-test("should detect webpack-style bundled patterns", () => {
-  const code = `
-    import 'core-js/modules/es.array.to-sorted';
-    require('core-js/stable/array/with');
-  `;
-  const polyfills = detectPolyfills(code, debugLogger);
-
-  assert.strictEqual(polyfills.has("ArrayToSorted"), true);
-  assert.strictEqual(polyfills.has("ArrayWith"), true);
 });
 
 test("Temporal, Atomics.pause and Date conversion remain outside the core-js allowlist", () => {
