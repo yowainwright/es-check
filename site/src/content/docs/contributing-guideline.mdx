@@ -14,7 +14,9 @@ git remote add upstream https://github.com/yowainwright/es-check.git
 git switch -c feature/your-change
 ```
 
-Install the project tools with [mise](https://mise.jdx.dev/getting-started.html), then install dependencies.
+Install and activate [mise](https://mise.jdx.dev/getting-started.html) in your shell.
+Run `mise install` to install Node.js 26, pnpm, and the linters listed in
+[`mise.toml`](https://github.com/yowainwright/es-check/blob/main/mise.toml).
 
 ```bash
 mise install

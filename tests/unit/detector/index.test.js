@@ -125,6 +125,11 @@ describe("detectFeatures / Basic functionality", () => {
     const check = (code) => detectFeatures(code, 11, new Set(), { ast: parse(code), nodeTarget });
     assert.deepStrictEqual(check("typeof globalThis;").unsupportedFeatures, []);
     assert.throws(() => check("typeof globalThis; globalThis.foo;"), /globalThis.*nodejs 10/);
+    assert.throws(() => check("globalThis.Temporal = {};"), { features: ["globalThis"] });
+    assert.throws(() => check("[globalThis.Temporal] = [{}];"), { features: ["globalThis"] });
+    assert.throws(() => check("typeof globalThis?.Temporal;"), {
+      features: ["OptionalChaining", "globalThis"],
+    });
   });
 
   it("honors explicit ignores and matching polyfills for guarded calls on Node", () => {
@@ -643,6 +648,14 @@ describe("detectFeatures with polyfills", () => {
     const use = "globalThis.Promise.withResolvers();";
     assert.deepStrictEqual(check(install + use).unsupportedFeatures, []);
     assert.throws(() => check(use + install), { features: ["PromiseWithResolvers"] });
+  });
+
+  it("matches polyfills to the receiver of a parenthesized optional method", () => {
+    const setup = "Array.prototype.toSorted = function () {};";
+    assert.deepStrictEqual(check(setup + "([1]?.toSorted)();").unsupportedFeatures, []);
+    assert.throws(() => check(setup + "(new Uint8Array(2)?.toSorted)();"), {
+      features: ["ArrayToSorted"],
+    });
   });
 
   it("keeps the ES check active when a comment mentions a polyfill", () => {
@@ -1379,7 +1392,35 @@ describe("AST-based feature detection", () => {
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/u;", false],
     ["RegExpUnicodeSetFlag", 15, '"/[a-z]/v";', false],
     ["PromiseWithResolvers", 15, "globalThis.Promise.withResolvers();", true],
+    ["PromiseWithResolvers", 15, "(globalThis?.Promise).withResolvers();", true],
+    ["PromiseWithResolvers", 15, "(Promise?.withResolvers)();", true],
+    ["PromiseWithResolvers", 15, "function f(Promise) { (Promise?.withResolvers)(); }", false],
+    [
+      "PromiseWithResolvers",
+      15,
+      "function f(globalThis) { (globalThis?.Promise).withResolvers(); }",
+      false,
+    ],
     ["Temporal", 18, "typeof globalThis.Temporal;", false],
+    ["Temporal", 18, "typeof globalThis?.Temporal;", false],
+    ["Temporal", 18, "typeof globalThis?.Temporal.Now;", true],
+    ["Temporal", 18, "globalThis?.Temporal;", true],
+    ["Temporal", 18, "globalThis.Temporal = {};", false],
+    ["Temporal", 18, 'globalThis["Temporal"] = shim;', false],
+    ["Temporal", 18, "[globalThis.Temporal] = [{}];", false],
+    ["Temporal", 18, "({ Temporal: globalThis.Temporal } = shim);", false],
+    ["Temporal", 18, "[{ value: globalThis.Temporal = {} }] = shims;", false],
+    ["Temporal", 18, "({...globalThis.Temporal} = shim);", false],
+    ["Temporal", 18, "for (globalThis.Temporal of shims) {}", false],
+    ["Temporal", 18, "for (key in globalThis.Temporal) {}", true],
+    ["Temporal", 18, "({ [globalThis.Temporal]: value } = shim);", true],
+    ["Temporal", 18, "[value = globalThis.Temporal] = shims;", true],
+    ["Temporal", 18, "({ value: globalThis.Temporal });", true],
+    ["Temporal", 18, "[globalThis.Temporal.Now] = shims;", true],
+    ["Temporal", 18, "globalThis.Temporal = globalThis.Temporal;", true],
+    ["Temporal", 18, "globalThis.Temporal ??= {};", true],
+    ["Temporal", 18, "globalThis.Temporal.Now = shim;", true],
+    ["Temporal", 18, "globalThis.Temporal = {}; globalThis.Temporal.Now.instant();", true],
     ["Temporal", 18, "function f(globalThis) { globalThis.Temporal; }", false],
     ["Temporal", 18, "function f(Temporal) { globalThis.Temporal; }", true],
     ["Temporal", 18, "other.Temporal; globalThis[key];", false],

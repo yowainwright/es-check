@@ -678,6 +678,7 @@ describe("detectFeaturesFromAST()", () => {
 
   [
     "(Array?.of(1)).at(0);",
+    "(Array?.of)(1).at(0);",
     "const items = Array?.of(1); items.at(0);",
     "Array.prototype.at(0);",
   ].forEach((code) => {
@@ -1102,6 +1103,7 @@ const positive = [
   "const text = String(value); text[Symbol.iterator]().map(fn);",
   "const items = [1]; items.values().map(fn);",
   "const items = Array?.of(1); (items?.values()).map(fn);",
+  "([1]?.values)().map(fn);",
   "const it = [1].values(); it.map(fn);",
   "const it = Array.from([1]).keys(); it.map(fn);",
   "const it = new Uint8Array(2).values(); it.map(fn);",

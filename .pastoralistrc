@@ -22,12 +22,12 @@
         "addedDate": "2026-11-13T22:53:01.667Z"
       }
     },
-    "@tailwindcss/typography@0.5.20>postcss-selector-parser@6.1.5": {
+    "@tailwindcss/typography@0.5.20>postcss-selector-parser@6.1.6": {
       "dependents": {
         "es-check-docs": "@tailwindcss/typography@0.5.20>postcss-selector-parser (transitive dependency)"
       },
       "ledger": {
-        "reason": "Fix GHSA-rj75-hqrm-r3gf; typography 0.5.20 still pins postcss-selector-parser to 6.0.10.",
+        "reason": "Fix GHSA-rj75-hqrm-r3gf and GHSA-67xj-gfww-g738. Typography 0.5.20 pins postcss-selector-parser to 6.0.10.",
         "addedDate": "2026-11-13T22:53:01.667Z"
       }
     }
