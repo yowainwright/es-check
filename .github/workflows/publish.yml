@@ -88,6 +88,14 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: node scripts/release/publish.mjs publish-github
 
+  test-release:
+    needs: publish
+    uses: ./.github/workflows/test-release.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets:
+      ES_CHECK_TEST_DISPATCH_TOKEN: ${{ secrets.ES_CHECK_TEST_DISPATCH_TOKEN }}
+
   homebrew:
     needs: publish
     if: ${{ !contains(github.ref_name, '-') }}
