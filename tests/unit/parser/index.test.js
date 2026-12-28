@@ -118,14 +118,15 @@ describe("parseCode()", () => {
     },
   );
 
-  it("should handle parsing errors without location info", () => {
+  it("should keep the location of parsing errors at the start of a line", () => {
     const code = "var x = \n;";
     const result = parseCode(code, { ecmaVersion: 5 }, "test.js");
 
     assert(result.error);
     assert.strictEqual(result.ast, null);
     assert.strictEqual(result.error.file, "test.js");
-    assert(result.error.err);
+    assert.strictEqual(result.error.line, 2);
+    assert.strictEqual(result.error.column, 0);
   });
 
   it("should handle parsing errors with location info", () => {
