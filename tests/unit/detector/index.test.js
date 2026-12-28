@@ -694,6 +694,16 @@ describe("detectFeatures with polyfills", () => {
   });
 
   [
+    'const { readFileSync } = require("node:fs");',
+    'const [first, , { ["name"]: name }, ...rest] = require("./items");',
+  ].forEach((header) => {
+    it(`recognizes a later core-js require after ${header}`, () => {
+      const code = header + 'require("core-js/modules/es.object.has-own");' + call;
+      assert.deepStrictEqual(check(code).unsupportedFeatures, []);
+    });
+  });
+
+  [
     `[1].toSorted(), ${toSortedShim}`,
     `require("node:fs"), [1].toSorted(), ${toSortedShim}`,
     "[1].toSorted(), Array.prototype.toSorted = function () {}",
@@ -723,6 +733,14 @@ describe("detectFeatures with polyfills", () => {
       require("core-js/modules/es.promise.with-resolvers");
     `;
     assert.throws(() => check(code), { features: ["PromiseWithResolvers"] });
+  });
+
+  it("keeps calls in computed destructuring keys visible before a later polyfill", () => {
+    const code = `
+      const { [Object.hasOwn({}, "x")]: value } = require("node:fs");
+      require("core-js/modules/es.object.has-own");
+    `;
+    assert.throws(() => check(code), { features: ["ObjectHasOwn"] });
   });
 
   it("recognizes a core-js require after CommonJS module metadata", () => {
