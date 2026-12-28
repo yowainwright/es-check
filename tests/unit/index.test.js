@@ -150,6 +150,18 @@ describe("Node API Tests", () => {
     assert.deepStrictEqual(result, { success: true, errors: [] });
   });
 
+  test("checkNode allows a global assignment and reports a later read", () => {
+    const writeOnly = path.join(testDir, "global-write.js");
+    const readAfterWrite = path.join(testDir, "global-read.js");
+    fs.writeFileSync(writeOnly, "Temporal = {};");
+    fs.writeFileSync(readAfterWrite, "Temporal = {}; Temporal;");
+
+    const files = [writeOnly, readAfterWrite];
+    const result = runChecks([{ checkNode: 16, files }]);
+    const failures = result.errors.map(({ file, err }) => [file, err.features]);
+    assert.deepStrictEqual(failures, [[readAfterWrite, ["Temporal"]]]);
+  });
+
   test("checkNode allows deleting globalThis.Temporal on Node.js 16", () => {
     const file = path.join(testDir, "temporal-delete.js");
     fs.writeFileSync(file, "delete globalThis.Temporal;");
