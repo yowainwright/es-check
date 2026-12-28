@@ -815,18 +815,13 @@ ES Check has only 3 core dependencies: [acorn](https://github.com/ternjs/acorn/)
 
 The CLI, logging, and source map support are implemented with custom lightweight solutions using Node.js built-ins to minimize dependencies. To contribute, file an [issue](https://github.com/yowainwright/es-check/issues) or submit a pull request.
 
-Install [mise](https://mise.jdx.dev/getting-started.html), then run:
-
-```sh
-mise install
-pnpm install --frozen-lockfile
-pnpm lint
-pnpm test
-```
+For development, use [mise](https://mise.jdx.dev/getting-started.html) to install Node.js 26,
+pnpm, and the linters listed in [`mise.toml`](./mise.toml).
+Follow the [development setup](./.github/CONTRIBUTING.md#development-setup) to install dependencies and run the checks.
 
 `pnpm lint` runs Oxlint with legibility rules on `lib` and `site/src`,
 src-lint for import boundaries, struct-lint for source declaration order, and
-fs-lint for file paths. Native tool versions are pinned in `mise.toml`.
+fs-lint for file paths.
 
 [Oxlint](./.oxlintrc.json) reports complexity violations as errors in application code.
 Functions may have up to 8 cyclomatic complexity points and 30 lines of code,
@@ -856,13 +851,7 @@ Tests are located in `tests/unit/` and mirror the `lib/` structure. Please add t
 
 ### Contributors
 
-- [Jeff Wainwright](https://github.com/yowainwright/)
-- [Brian Gonzalez](https://github.com/briangonzalez/)
-- [Jon Ong](https://github.com/jonathanong/)
-- [Suhas Karanth](https://github.com/sudo-suhas)
-- [Ben Junya](https://github.com/MrBenJ)
-- [Jeff Barczewski](https://github.com/jeffbski)
-- [Brandon Casey](https://github.com/BrandonOCasey)
+Thanks to the [ES Check contributors](./.github/CONTRIBUTORS.md).
 
 ---
 
