@@ -16,8 +16,6 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm-publish
-    env:
-      MISE_DISABLE_TOOLS: node
     permissions:
       id-token: write
       contents: write
@@ -34,7 +32,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           registry-url: "https://registry.npmjs.org"
           cache: "pnpm"
           cache-dependency-path: pnpm-lock.yaml
@@ -89,6 +87,14 @@ jobs:
           TARBALL: ${{ steps.pack.outputs.tarball }}
           VERSION: ${{ github.ref_name }}
         run: node scripts/release/publish.mjs publish-github
+
+  test-release:
+    needs: publish
+    uses: ./.github/workflows/test-release.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets:
+      ES_CHECK_TEST_DISPATCH_TOKEN: ${{ secrets.ES_CHECK_TEST_DISPATCH_TOKEN }}
 
   homebrew:
     needs: publish

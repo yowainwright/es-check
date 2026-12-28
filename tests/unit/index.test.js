@@ -143,6 +143,20 @@ describe("Node API Tests", () => {
     });
   });
 
+  test("checkNode allows assigning Symbol.dispose on Node.js 16", () => {
+    const file = path.join(testDir, "symbol-dispose-write.js");
+    fs.writeFileSync(file, '(globalThis?.Symbol).dispose = Symbol("dispose");');
+    const result = runChecks([{ checkNode: "16.19.0", files: [file], cache: false }]);
+    assert.deepStrictEqual(result, { success: true, errors: [] });
+  });
+
+  test("checkNode allows deleting globalThis.Temporal on Node.js 16", () => {
+    const file = path.join(testDir, "temporal-delete.js");
+    fs.writeFileSync(file, "delete globalThis.Temporal;");
+    const result = runChecks([{ checkNode: "16.19.0", files: [file], cache: false }]);
+    assert.deepStrictEqual(result, { success: true, errors: [] });
+  });
+
   test("checkNode accepts backports and rejects releases with a gap in support", () => {
     const file = path.join(testDir, "node-import.mjs");
     fs.writeFileSync(file, 'import data from "x" with {type:"json"};');

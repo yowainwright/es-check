@@ -1,6 +1,15 @@
 name: Test Published Release
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published es-check tag to test
+        required: true
+        type: string
+    secrets:
+      ES_CHECK_TEST_DISPATCH_TOKEN:
+        required: false
   release:
     types: [published]
   workflow_dispatch:
@@ -22,6 +31,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -71,7 +86,10 @@ jobs:
       - name: Trigger External E2E Tests
         if: success() && env.REPOSITORY != '' && env.TOKEN != ''
         env:
-          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_URL: >-
+            ${{ github.event_name == 'push' &&
+                format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, github.ref_name) ||
+                github.event.release.html_url }}
           REPOSITORY: ${{ vars.ES_CHECK_TEST_REPOSITORY }}
           TOKEN: ${{ secrets.ES_CHECK_TEST_DISPATCH_TOKEN }}
           TRIGGER_TYPE: ${{ github.event_name }}
