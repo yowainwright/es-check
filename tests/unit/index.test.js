@@ -124,6 +124,7 @@ describe("Node API Tests", () => {
 
   [
     ["AsyncAwait", "async function load() {}", "7.5.0", "7.6.0"],
+    ["AsyncIteration", "async function* stream() { yield 1; }", "8.17.0", "10.0.0"],
     ["PrivateClassMethods", "class C { #read() {} }", "14.5.0", "14.6.0"],
     ["RegExpMatchIndices", "/a/d;", "14.21.3", "16.0.0"],
     ["PromiseWithResolvers", "globalThis.Promise.withResolvers();", "20.19.4", "22.0.0"],
@@ -190,6 +191,27 @@ describe("Node API Tests", () => {
     assert.strictEqual(runChecks([{ checkNode: 20, files, ignore, allowList }]).success, true);
     const result = runChecks([{ checkNode: 20, files, ignorePolyfillable: "core-js" }]);
     assert.strictEqual(result.success, true);
+  });
+
+  test("runChecks still honors PrivateClassFields ignores for public fields", () => {
+    const file = path.join(testDir, "public-fields.js");
+    const ignoreFile = path.join(testDir, "legacy-field-ignores.json");
+    fs.writeFileSync(file, "class User { name = ''; static count = 0; }");
+    fs.writeFileSync(ignoreFile, JSON.stringify({ features: ["PrivateClassFields"] }));
+    const config = { files: [file], ecmaVersion: "es2021", checkFeatures: true };
+    const result = runChecks([config]);
+    assert.deepStrictEqual(result.errors[0].err.features, [
+      "PublicClassFields",
+      "PublicStaticClassFields",
+    ]);
+    const legacyIgnores = [
+      { ignore: "PrivateClassFields" },
+      { allowList: ["PrivateClassFields"] },
+      { ignoreFile },
+    ];
+    for (const ignores of legacyIgnores) {
+      assert.strictEqual(runChecks([{ ...config, ...ignores }]).success, true);
+    }
   });
 
   test("checkNode keeps explicit ES and browser checks active", () => {
