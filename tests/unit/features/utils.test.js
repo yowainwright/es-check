@@ -353,7 +353,7 @@ describe("checkMap()", () => {
       callee: {
         object: {
           type: "NewExpression",
-          callee: { name: "Set" },
+          callee: { type: "Identifier", name: "Set" },
         },
         property: { name: "union" },
       },

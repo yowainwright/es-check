@@ -3,6 +3,16 @@ const assert = require("node:assert/strict");
 const { parse } = require("../../helpers");
 const { detectFeatures } = require("../../../lib/detector");
 const { detectFeaturesFromAST } = require("../../../lib/features");
+const { GLOBAL_BUILTIN_NAMES } = require("../../../lib/constants/ast");
+
+GLOBAL_BUILTIN_NAMES.forEach((name) => {
+  test(`recognizes ${name} directly and through globalThis`, () => {
+    const forms = [name, `globalThis.${name}`, `globalThis["${name}"]`];
+    for (const code of forms) {
+      assert.equal(detectFeaturesFromAST(parse(code))[name], true, code);
+    }
+  });
+});
 
 describe("detectFeaturesFromAST()", () => {
   it("ignores a local object shadowing the reviver parameter", () => {

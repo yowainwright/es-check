@@ -1379,6 +1379,11 @@ describe("AST-based feature detection", () => {
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/u;", false],
     ["RegExpUnicodeSetFlag", 15, '"/[a-z]/v";', false],
     ["PromiseWithResolvers", 15, "globalThis.Promise.withResolvers();", true],
+    ["Temporal", 18, "typeof globalThis.Temporal;", false],
+    ["Temporal", 18, "function f(globalThis) { globalThis.Temporal; }", false],
+    ["Temporal", 18, "function f(Temporal) { globalThis.Temporal; }", true],
+    ["Temporal", 18, "other.Temporal; globalThis[key];", false],
+    ["ErrorCause", 13, 'new globalThis.Error("x", { cause: err });', true],
     ["PromiseWithResolvers", 15, 'globalThis["Promise"]?.["withResolvers"]();', true],
     [
       "PromiseWithResolvers",
