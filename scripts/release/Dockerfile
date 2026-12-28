@@ -1,9 +1,8 @@
-ARG NODE_VERSION=24-alpine
-ARG NODE_DIGEST=sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f
+ARG NODE_VERSION=26-alpine
+ARG NODE_DIGEST=sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 FROM node:${NODE_VERSION}@${NODE_DIGEST}
 
-RUN corepack enable
-RUN corepack install --global pnpm@12.18.0 yarn@1.22.22
+RUN npm install --global pnpm@12.18.0 yarn@1.22.22
 
 WORKDIR /app
 
