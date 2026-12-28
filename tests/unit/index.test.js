@@ -127,6 +127,8 @@ describe("Node API Tests", () => {
     ["PrivateClassMethods", "class C { #read() {} }", "14.5.0", "14.6.0"],
     ["RegExpMatchIndices", "/a/d;", "14.21.3", "16.0.0"],
     ["PromiseWithResolvers", "globalThis.Promise.withResolvers();", "20.19.4", "22.0.0"],
+    ["Float16Array", "new globalThis.Float16Array(2);", "20.19.4", "24.0.0"],
+    ["Temporal", "globalThis.Temporal.Now.instant();", "24.21.0", "26.0.0"],
   ].forEach(([feature, source, before, requiredVersion]) => {
     test(`checkNode requires Node.js ${requiredVersion} for ${feature}`, () => {
       const file = path.join(testDir, `${feature}.js`);
