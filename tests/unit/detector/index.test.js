@@ -609,6 +609,9 @@ describe("detectFeatures with polyfills", () => {
     '/* import "core-js/modules/es.object.has-own"; */',
     `const example = 'require("core-js/modules/es.object.has-own")';`,
     'require("core-js/modules/es.array.find-last");',
+    'import globalThis from "local"; globalThis.Object.hasOwn = function () {};',
+    "globalThis[owner].hasOwn = function () {};",
+    "globalThis.other.Object.hasOwn = function () {};",
     'function require() {} require("core-js/modules/es.object.has-own");',
     'if (flag) require("core-js/modules/es.object.has-own");',
   ].forEach((prefix) => {
@@ -624,12 +627,22 @@ describe("detectFeatures with polyfills", () => {
     'require("core-js/modules/es.object.has-own");',
     'const shim = require("core-js/actual/object/has-own");',
     "Object.hasOwn = function () {};",
+    'Object.defineProperty(globalThis["Object"], "hasOwn", { value() {} });',
+    "if (!globalThis.Object.hasOwn) Object.hasOwn = function () {};",
+    "Object.hasOwn || (globalThis.Object.hasOwn = function () {});",
   ].forEach((prefix) => {
     it(`accepts guarded and direct calls after ${prefix}`, () => {
       for (const use of [call, guarded]) {
         assert.deepStrictEqual(check(prefix + use).unsupportedFeatures, []);
       }
     });
+  });
+
+  it("only accepts a globalThis polyfill installed before the call", () => {
+    const install = "globalThis.Promise.withResolvers = function () {};";
+    const use = "globalThis.Promise.withResolvers();";
+    assert.deepStrictEqual(check(install + use).unsupportedFeatures, []);
+    assert.throws(() => check(use + install), { features: ["PromiseWithResolvers"] });
   });
 
   it("keeps the ES check active when a comment mentions a polyfill", () => {
@@ -649,6 +662,7 @@ describe("detectFeatures with polyfills", () => {
   [
     toSortedShim,
     "Array.prototype.toSorted = function () {}",
+    'globalThis.Object.defineProperty(globalThis.Array.prototype, "toSorted", { value() {} })',
     `exports.sorted = void 0, ${toSortedShim}`,
   ].forEach((setup) => {
     it(`checks semicolons and commas alike after ${setup}`, () => {
@@ -1356,7 +1370,9 @@ describe("AST-based feature detection", () => {
     ["PrivateClassMethods", 13, "class C { static get #value() { return 1; } }", true],
     ["PrivateClassMethods", 13, "class C { read() {} }", false],
     ["PrivateClassFields", 13, "class C { #value = 1; }", true],
+    ["PrivateClassFields", 13, "class C { static #value = 1; }", true],
     ["PublicClassFields", 13, "class C { value = 1; }", true],
+    ["PublicStaticClassFields", 13, "class C { static value = 1; }", true],
     ["RegExpMatchIndices", 13, "/a/dg;", true],
     ["RegExpMatchIndices", 13, '"/a/d"; /d/g;', false],
     ["RegExpUnicodeSetFlag", 15, "/[a-z]/v;", true],
@@ -1495,6 +1511,19 @@ const hasOwnCode = 'Object.hasOwn({}, "a");';
 const IOS_15_0 = [{ name: "safari_ios", version: "15.0" }];
 
 const IOS_15_4 = [{ name: "safari_ios", version: "15.4" }];
+
+test("Firefox supports public instance fields in 69 and static fields in 75", () => {
+  const instance = "class C { value = 1; }";
+  const both = "class C { value = 1; static count = 0; }";
+  assert.deepStrictEqual(checkBrowserFeatures(instance, "firefox 69").unsupportedFeatures, []);
+  assert.throws(() => checkBrowserFeatures(both, "firefox 74"), {
+    features: ["PublicStaticClassFields"],
+    browserDetails: {
+      PublicStaticClassFields: [{ name: "firefox", version: "74", requiredVersion: "75" }],
+    },
+  });
+  assert.deepStrictEqual(checkBrowserFeatures(both, "firefox 75").unsupportedFeatures, []);
+});
 
 [
   ['"abc".includes("a");', "StringIncludes", "40", "41"],
