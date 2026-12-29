@@ -13,6 +13,10 @@ const {
 } = require("../../../lib/cli");
 
 const cli = require.resolve("../../../lib/cli");
+const nodeCanStripTypes = typeof require("node:module").stripTypeScriptTypes === "function";
+const nodeStripOptions = nodeCanStripTypes
+  ? {}
+  : { skip: "requires Node.js v22.13.0+ native TypeScript stripping" };
 
 function runCli(...args) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
@@ -42,6 +46,26 @@ describe("CLI configuration", () => {
       assert.strictEqual(result.status, 1, target);
       assert.match(result.stdout, /PromiseWithResolvers/);
     }
+  });
+
+  it("checks positional files against the configured Node.js target", (t) => {
+    const config = { checkNode: "20.19.4", files: ["tests/fixtures/es5.js"] };
+    const path = createUniqueConfigFile(config, t.name);
+    t.after(() => removeConfigFile(path));
+
+    const result = runCli("--config", path, "tests/fixtures/es15.js");
+    assert.strictEqual(result.status, 1);
+    const requirement = /PromiseWithResolvers \(nodejs 20\.19\.4 requires 22\.0\.0\)/;
+    assert.match(result.stdout, requirement, result.stderr);
+  });
+
+  it("preserves configured TypeScript support for positional files", nodeStripOptions, (t) => {
+    const config = { checkNode: "22", typescript: true, module: true };
+    const path = createUniqueConfigFile(config, t.name);
+    t.after(() => removeConfigFile(path));
+
+    const result = runCli("--config", path, "tests/fixtures/ts-simple-types.ts");
+    assert.strictEqual(result.status, 0, result.stdout || result.stderr);
   });
 
   it("names the failing Node.js release in quiet mode", () => {
