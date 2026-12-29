@@ -4,7 +4,7 @@
 
 ---
 
-<p align="center">Check JavaScript files ES version against a specified ES version 🏆</p>
+<p align="center">Check JavaScript against a browser, ES, or Node.js version. 🏆</p>
 
 ---
 
@@ -14,13 +14,15 @@
 
 ---
 
-**ES Check** validates JavaScript files against specified ECMAScript versions. Files failing version checks throw errors with detailed logging.
+If **ES Check** finds unsupported JavaScript, it will fail the cli check and log an error.
 
 ---
 
 ## Version 9 🎉
 
 Version 9 adds ES version feature checks (`--checkFeatures`), browserslist integration (`--checkBrowser`), polyfill detection (`--checkForPolyfills`), and enhanced config support. Backward compatible.
+
+Version 9.10 adds `--checkNode` for Node.js version checks.
 
 ### `--checkFeatures`
 
@@ -60,27 +62,31 @@ npm i es-check -g           # or globally
 
 ```
 
-Check if an array or glob of files matches a specified ES version.
-
 - **Note:** adds quotation around globs. Globs are patterns like so, `<something>/*.js`.
 
 ```sh
+# Check against ES2024
+es-check es2024 './dist/**/*.js' --checkFeatures
 
-es-check es5 './vendor/js/*.js' './dist/**/*.js'
+# Check against Chrome 119
+es-check --checkBrowser --browserslistQuery="chrome 119" --checkFeatures './dist/**/*.js'
 
+# Check against Node.js 22
+es-check --checkNode 22 './dist/**/*.js'
 ```
-
-- The ES Check script (above) checks `/dist/*.js` files to see if they're ES5. It throws an error and logs files are that do not pass the check.
 
 ---
 
 ## Why ES Check?
 
-Modern JavaScript builds assume proper transpilation via tools like Babel. ES Check verifies transpilation succeeded, catching untranspiled files before production.
+Run ES Check on your build output to catch JavaScript that your browser, ES, or Node version doesn’t support.
 
 ## What features does ES Check check for?
 
-ES Check validates syntax by default. Add `--checkFeatures` for ES version-specific feature checking. View supported [features](./lib/constants/es/).
+ES and browser checks validate syntax against an ES version by default.
+Add `--checkFeatures` to check built-ins and check feature support in specific browsers.
+Node.js checks include detected syntax and built-ins automatically.
+View supported [features](./lib/constants/es/).
 
 ES2025 feature checks include import attributes, dynamic import options, and RegExp
 modifiers. Modifier detection covers RegExp literals; strings passed to the `RegExp`

@@ -10,7 +10,7 @@ export const FEATURES: Feature[] = [
   {
     title: "Version Specific",
     description:
-      "ES Check supports ECMAScript targets from ES5 to ES2026. Check your code against a specified version or target browsers.",
+      "Pass an ES version, choose browsers with Browserslist, or use --checkNode for a Node.js version.",
     slug: "options",
   },
   {
@@ -28,7 +28,7 @@ export const FEATURES: Feature[] = [
   {
     title: "Browserslist Support",
     description:
-      "ES Check uses Browserslist to select an ECMAScript target based on the browsers you support.",
+      "Add --checkFeatures to catch known support gaps in the browser versions from your Browserslist config.",
     slug: "browserslist",
   },
   {

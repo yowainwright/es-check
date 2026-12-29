@@ -127,8 +127,7 @@ Unsupported features detected: ObjectHasOwn (safari_ios 15.0 requires 15.4), Cla
 Feature support data comes from [MDN browser-compat-data](https://github.com/mdn/browser-compat-data)
 and is generated into `lib/constants/browserslist/support/index.js` with `pnpm scripts:generate:browser-support`.
 
-- The earliest version that ships a feature is used, including `partial_implementation` entries.
-  ES Check verifies that syntax parses and APIs exist; it does not verify complete implementations.
+- ES Check skips compatibility entries that MDN marks as partial support.
 - Entries behind runtime flags are ignored.
 - Browserslist version ranges such as `ios_saf 15.0-15.1` use the lower bound.
 - Browsers without browser-compat-data (`op_mini`, `kaios`, `baidu`, ...) and unversioned releases
@@ -144,4 +143,4 @@ and is generated into `lib/constants/browserslist/support/index.js` with `pnpm s
 4. With `--checkFeatures`, checks each detected feature against every target browser version
 5. Reports any incompatibilities, naming the browsers that lack support
 
-This ensures your code works in all your target browsers without manually tracking ES version support.
+Add `--checkFeatures` to catch known support gaps in your target browsers.

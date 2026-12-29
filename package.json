@@ -1,7 +1,7 @@
 {
   "name": "es-check",
   "version": "9.9.2",
-  "description": "Checks the ECMAScript version of .js glob against a specified version of ECMAScript with a shell command",
+  "description": "Check JavaScript against a browser, ES, or Node.js version.",
   "keywords": [
     "check for es6",
     "check for modules",
