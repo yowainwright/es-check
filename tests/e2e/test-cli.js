@@ -83,14 +83,24 @@ const featureOptions = {
   ignorePolyfillable: "core-js",
 };
 try {
+  const checkNodeVersion = (version, file = featureFile) =>
+    execFileSync(process.execPath, [esCheckPath, "--checkNode", version, file], cliOptions);
   fs.writeFileSync(featureFile, "var count = 1_000;");
-  const checkSeparators = (version) =>
-    execFileSync(process.execPath, [esCheckPath, "--checkNode", version, featureFile], cliOptions);
   assert.throws(
-    () => checkSeparators("10.24.1"),
+    () => checkNodeVersion("10.24.1"),
     (error) => error.status === 1 && /NumericSeparators.*requires 12\.5\.0/.test(error.stdout),
   );
-  assert.match(checkSeparators("12.5.0"), /Node\.js 12\.5\.0/);
+  assert.match(checkNodeVersion("12.5.0"), /Node\.js 12\.5\.0/);
+
+  const namedCapture = "./tests/fixtures/regexp-named-capture.js";
+  for (const version of ["0.2.0", "0.10.48", "8.17.0"]) {
+    assert.throws(
+      () => checkNodeVersion(version, namedCapture),
+      (error) =>
+        error.status === 1 && /RegExpNamedCaptureGroups.*requires 10\.0\.0/.test(error.stdout),
+    );
+  }
+  assert.match(checkNodeVersion("10.0.0", namedCapture), /Node\.js 10\.0\.0/);
 
   const guarded = 'if (typeof Promise.withResolvers === "function") Promise.withResolvers();';
   fs.writeFileSync(featureFile, guarded);

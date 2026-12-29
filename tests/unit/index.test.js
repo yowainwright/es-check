@@ -126,6 +126,7 @@ describe("Node API Tests", () => {
     ["AsyncAwait", "async function load() {}", "7.5.0", "7.6.0"],
     ["AsyncIteration", "async function* stream() { yield 1; }", "8.17.0", "10.0.0"],
     ["RegExpDotAllFlag", "/./gs;", "8.9.4", "8.10.0"],
+    ["RegExpNamedCaptureGroups", "/(?<year>[0-9]{4})/;", "8.17.0", "10.0.0"],
     ["PrivateClassMethods", "class C { #read() {} }", "14.5.0", "14.6.0"],
     ["RegExpMatchIndices", "/a/d;", "14.21.3", "16.0.0"],
     ["PromiseWithResolvers", "globalThis.Promise.withResolvers();", "20.19.4", "22.0.0"],
