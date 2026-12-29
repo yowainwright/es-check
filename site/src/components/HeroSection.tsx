@@ -59,9 +59,9 @@ function Logo({ className }: { className: string }) {
 function Headline({ className }: { className: string }) {
   return (
     <h1 className={`text-4xl md:text-5xl lg:text-7xl ${className}`}>
-      Check JavaScript files
+      Check JavaScript
       <br />
-      <span className="text-primary font-bold">for ES version compatibility</span>
+      <span className="text-primary font-bold">against browser, ES, or Node versions</span>
     </h1>
   );
 }
@@ -70,8 +70,7 @@ function Description({ className }: { className: string }) {
   return (
     <div className={`flex justify-center items-center ${className}`}>
       <p className="py-7 max-w-4xl text-md md:text-xl lg:text-2xl">
-        Ensure your JavaScript files match the ECMAScript version you need. ES Check helps prevent
-        incompatible code from breaking production.
+        If ES Check finds unsupported JavaScript, it will fail the cli check and log an error.
       </p>
     </div>
   );

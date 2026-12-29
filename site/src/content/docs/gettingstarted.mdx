@@ -1,9 +1,10 @@
 ---
 title: Getting Started
-description: Get started with ES Check - Check JavaScript files ES version against a specified ES version
+description: Check JavaScript against browser, ES, or Node versions.
 ---
 
-**ES Check** checks JavaScript files against a specified version of ECMAScript (ES) with a shell command. If a specified file's ES version doesn't match the ES version argument passed in the ES Check command, ES Check will throw an error and log the files that didn't match the check.
+Check JavaScript against browser, ES, or Node versions.
+If ES Check finds unsupported JavaScript, it will fail the cli check and log an error.
 
 ## Why ES Check?
 
@@ -30,14 +31,18 @@ The ES Check script above checks `/dist/*.js` files to see if they're ES5. It th
 
 ## Basic Usage
 
-ES Check is a shell command CLI that takes in two arguments: an ECMAScript version and files in globs.
+Pass an ES version, use `--checkBrowser` with Browserslist, or pass a Node.js version with `--checkNode`.
+Then pass one or more quoted file globs.
 
 ```bash
-# Check single directory
-es-check es6 ./js/*.js
+# Check against ES2024
+es-check es2024 './dist/**/*.js' --checkFeatures
 
-# Check multiple directories
-es-check es6 ./js/*.js ./dist/*.js
+# Check against Chrome 119
+es-check --checkBrowser --browserslistQuery="chrome 119" --checkFeatures './dist/**/*.js'
+
+# Check against Node.js 22
+es-check --checkNode 22 './dist/**/*.js'
 ```
 
 ## ES Versions Supported

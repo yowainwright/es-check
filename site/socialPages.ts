@@ -9,8 +9,8 @@ interface Page {
 }
 
 const siteUrl = "https://jeffry.in/es-check/";
-const siteTitle = "ES Check - JavaScript ES Version Checker";
-const siteDescription = "Check JavaScript files for ECMAScript version and browser compatibility.";
+const siteTitle = "ES Check - JavaScript Compatibility Checks";
+const siteDescription = "Check JavaScript against browser, ES, or Node versions.";
 const imageUrl = new URL("social-preview.png", siteUrl).href;
 const imageAlt =
   "ES Check logo above the headline “Check JavaScript files for ES version compatibility”.";
