@@ -125,6 +125,7 @@ describe("Node API Tests", () => {
   [
     ["AsyncAwait", "async function load() {}", "7.5.0", "7.6.0"],
     ["AsyncIteration", "async function* stream() { yield 1; }", "8.17.0", "10.0.0"],
+    ["ObjectRest", "var { a, ...rest } = { a: 1, b: 2 };", "8.2.1", "8.3.0"],
     ["RegExpDotAllFlag", "/./gs;", "8.9.4", "8.10.0"],
     ["RegExpNamedCaptureGroups", "/(?<year>[0-9]{4})/;", "8.17.0", "10.0.0"],
     ["PrivateClassMethods", "class C { #read() {} }", "14.5.0", "14.6.0"],
@@ -390,6 +391,8 @@ describe("Node API Tests", () => {
     ["ArrayFromAsync", 17, 'Array["fromAsync"]([]);'],
     ["MapGetOrInsert", 17, "const cache = new Map(); cache.getOrInsert(key, value);"],
     ["MapGetOrInsert", 17, "new WeakMap().getOrInsert(key, value);"],
+    ["class", 6, "var C = class {};"],
+    ["ObjectRest", 9, "var { a, ...rest } = { a: 1, b: 2 };"],
   ];
 
   featureCases.forEach(([feature, minVersion, code], index) => {
