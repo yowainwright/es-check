@@ -1,6 +1,6 @@
 {
   "name": "es-check",
-  "version": "9.9.2",
+  "version": "9.10.0",
   "description": "Check JavaScript against a browser, ES, or Node.js version.",
   "keywords": [
     "check for es6",
